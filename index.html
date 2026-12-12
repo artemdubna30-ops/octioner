@@ -1,0 +1,668 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Mechagram Casino</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <style>
+        :root {
+            --bg-color: #171721;
+            --card-bg: #20202e;
+            --text-color: #ffffff;
+            --text-muted: #8b8b9d;
+            --accent-purple: #7b61ff;
+            --accent-yellow: #ffc107;
+            --accent-green: #00c853;
+            --accent-red: #ff3d00;
+            --accent-black: #333333;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow-x: hidden;
+        }
+
+        /* Шапка */
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 15px 20px;
+            background: var(--bg-color);
+            position: sticky;
+            top: 0;
+            z-index: 10;
+        }
+
+        .back-btn {
+            background: var(--card-bg);
+            border: none;
+            color: white;
+            width: 36px;
+            height: 36px;
+            border-radius: 10px;
+            font-size: 18px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .title { font-size: 20px; font-weight: 700; }
+        
+        .balance-container {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+
+        .balance {
+            background: var(--card-bg);
+            padding: 8px 12px;
+            border-radius: 12px;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            font-size: 14px;
+        }
+        .balance span { color: var(--accent-yellow); }
+
+        .withdraw-btn {
+            background: var(--card-bg);
+            border: 1px solid var(--accent-green);
+            color: var(--accent-green);
+            padding: 8px 12px;
+            border-radius: 12px;
+            font-weight: 600;
+            font-size: 14px;
+            cursor: pointer;
+        }
+
+        /* --- ГЛАВНОЕ МЕНЮ --- */
+        .menu-grid {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            padding: 0 20px;
+            margin-top: 20px;
+        }
+
+        .game-card {
+            background: var(--card-bg);
+            border-radius: 20px;
+            padding: 20px;
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            cursor: pointer;
+            transition: transform 0.2s;
+            border: 1px solid #2f2f42;
+        }
+        .game-card:active { transform: scale(0.98); }
+        .game-icon {
+            font-size: 32px;
+            background: #2a2a3d;
+            width: 60px;
+            height: 60px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 16px;
+        }
+        .game-info h3 { font-size: 18px; margin-bottom: 5px; }
+        .game-info p { font-size: 13px; color: var(--text-muted); }
+
+        /* Экраны */
+        .screen { display: none; flex: 1; flex-direction: column; }
+        .screen.active { display: flex; }
+
+        /* --- АПГРЕЙД --- */
+        .main-upgrade-card {
+            background: var(--card-bg);
+            margin: 0 15px;
+            border-radius: 20px;
+            padding: 30px 20px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            position: relative;
+            height: 220px;
+        }
+        .stat-block { text-align: center; }
+        .stat-value { font-size: 24px; font-weight: 700; color: #9ca3af; }
+        .stat-label { font-size: 12px; color: var(--text-muted); }
+        .circle-target {
+            width: 120px; height: 120px; border-radius: 50%;
+            background: radial-gradient(circle, #2a2a3e 0%, var(--card-bg) 70%);
+            border: 2px dashed #3b3b54;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+        }
+        .arrow-down {
+            position: absolute; top: -15px; left: 50%; transform: translateX(-50%);
+            border-left: 15px solid transparent; border-right: 15px solid transparent;
+            border-top: 20px solid var(--accent-yellow);
+        }
+        .multipliers { display: flex; gap: 8px; margin: 20px 15px; }
+        .mult-btn {
+            flex: 1; background: var(--card-bg); border: none; color: white;
+            padding: 12px 0; border-radius: 12px; font-weight: 600; cursor: pointer;
+        }
+        .mult-btn.active { background: var(--accent-purple); }
+
+        /* --- САПЕР --- */
+        .mines-controls {
+            padding: 0 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+        .mines-btn {
+            background: var(--card-bg);
+            border: 1px solid #3b3b54;
+            color: white;
+            padding: 10px 15px;
+            border-radius: 10px;
+            cursor: pointer;
+        }
+        .mines-btn.active { background: var(--accent-purple); border-color: var(--accent-purple); }
+        
+        .mines-grid {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 10px;
+            padding: 0 20px;
+        }
+        .cell {
+            aspect-ratio: 1;
+            background: var(--card-bg);
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            cursor: pointer;
+            transition: background 0.2s;
+            border: 1px solid #2f2f42;
+        }
+        .cell.opened { background: #2a2a3d; pointer-events: none; }
+        .cell.mine { background: var(--accent-red); }
+
+        /* --- РУЛЕТКА --- */
+        .roulette-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+        }
+        .wheel-wrapper {
+            position: relative;
+            width: 260px;
+            height: 260px;
+            margin-bottom: 30px;
+        }
+        .wheel-pointer {
+            position: absolute;
+            top: -15px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 0;
+            height: 0;
+            border-left: 15px solid transparent;
+            border-right: 15px solid transparent;
+            border-top: 25px solid var(--accent-yellow);
+            z-index: 5;
+            filter: drop-shadow(0 2px 4px rgba(0,0,0,0.5));
+        }
+        .wheel {
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            border: 5px solid var(--card-bg);
+            position: relative;
+            overflow: hidden;
+            transition: transform 3s cubic-bezier(0.25, 0.1, 0.25, 1);
+            background: conic-gradient(
+                var(--accent-red) 0% 16%, 
+                var(--accent-black) 16% 32%, 
+                var(--accent-red) 32% 48%, 
+                var(--accent-black) 48% 64%, 
+                var(--accent-red) 64% 80%, 
+                var(--accent-black) 80% 96%, 
+                var(--accent-green) 96% 100%
+            );
+            box-shadow: 0 0 20px rgba(0,0,0,0.5);
+        }
+        .wheel-center {
+            position: absolute;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            width: 40px; height: 40px;
+            background: var(--bg-color);
+            border-radius: 50%;
+            z-index: 2;
+            border: 2px solid #3b3b54;
+        }
+        .bet-buttons {
+            display: flex;
+            gap: 10px;
+            width: 100%;
+        }
+        .bet-btn-roulette {
+            flex: 1;
+            padding: 15px 0;
+            border-radius: 12px;
+            border: none;
+            font-weight: 700;
+            color: white;
+            cursor: pointer;
+            font-size: 14px;
+        }
+        .bet-btn-roulette.red { background: var(--accent-red); }
+        .bet-btn-roulette.black { background: var(--accent-black); border: 1px solid #444; }
+        .bet-btn-roulette.green { background: var(--accent-green); }
+
+        /* Общие кнопки */
+        .main-btn {
+            background: #2a2a3d;
+            color: var(--text-muted);
+            border: none;
+            padding: 16px;
+            border-radius: 16px;
+            font-size: 16px;
+            font-weight: 600;
+            width: calc(100% - 40px);
+            margin: 20px;
+            transition: all 0.3s ease;
+            margin-top: auto;
+        }
+        .main-btn.ready {
+            background: var(--accent-purple);
+            color: white;
+            box-shadow: 0 4px 15px rgba(123, 97, 255, 0.4);
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <button class="back-btn" id="back-btn" style="display:none;" onclick="showScreen('menu')">‹</button>
+        <div class="title" id="page-title">Казино</div>
+        <div class="balance-container">
+            <div class="balance">
+                <span>⭐</span> <span id="user-balance">0</span>
+            </div>
+            <button class="withdraw-btn" onclick="withdrawStars()">Вывод</button>
+        </div>
+    </div>
+
+    <!-- ЭКРАН 1: МЕНЮ -->
+    <div id="screen-menu" class="screen active">
+        <div class="menu-grid">
+            <div class="game-card" onclick="showScreen('upgrade')">
+                <div class="game-icon">🚀</div>
+                <div class="game-info">
+                    <h3>Апгрейд</h3>
+                    <p>Умножь свои подарки и звезды</p>
+                </div>
+            </div>
+            <div class="game-card" onclick="showScreen('mines')">
+                <div class="game-icon">💣</div>
+                <div class="game-info">
+                    <h3>Сапер</h3>
+                    <p>Открывай клетки, избегай мин</p>
+                </div>
+            </div>
+            <div class="game-card" onclick="showScreen('roulette')">
+                <div class="game-icon">🎡</div>
+                <div class="game-info">
+                    <h3>Рулетка</h3>
+                    <p>Красное, Черное или Зеро</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ЭКРАН 2: АПГРЕЙД -->
+    <div id="screen-upgrade" class="screen">
+        <div class="main-upgrade-card">
+            <div class="arrow-down"></div>
+            <div class="stat-block">
+                <div class="stat-value" id="up-chance">0%</div>
+                <div class="stat-label">шанс</div>
+            </div>
+            <div class="circle-target">
+                <div style="font-size:24px; color:#8b8b9d; margin-bottom:5px;">+</div>
+                <div style="font-size:10px; color:#8b8b9d; text-align:center;">Выберите<br>цель</div>
+            </div>
+            <div class="stat-block">
+                <div class="stat-value" id="up-mult">×0</div>
+                <div class="stat-label">множитель</div>
+            </div>
+        </div>
+        <div class="multipliers">
+            <button class="mult-btn" onclick="setUpgradeMult(1.5, this)">×1,5</button>
+            <button class="mult-btn" onclick="setUpgradeMult(2, this)">×2</button>
+            <button class="mult-btn" onclick="setUpgradeMult(3, this)">×3</button>
+            <button class="mult-btn" onclick="setUpgradeMult(5, this)">×5</button>
+            <button class="mult-btn" onclick="setUpgradeMult(10, this)">×10</button>
+        </div>
+        <button class="main-btn" id="up-action-btn" onclick="playUpgrade()">Выберите ставку</button>
+    </div>
+
+    <!-- ЭКРАН 3: САПЕР -->
+    <div id="screen-mines" class="screen">
+        <div class="mines-controls">
+            <div>Мин на поле:</div>
+            <div style="display:flex; gap:5px;">
+                <button class="mines-btn active" onclick="setMines(3, this)">3</button>
+                <button class="mines-btn" onclick="setMines(5, this)">5</button>
+                <button class="mines-btn" onclick="setMines(10, this)">10</button>
+            </div>
+        </div>
+        <div style="padding: 0 20px; display:flex; justify-content:space-between; margin-bottom:15px;">
+            <div>Множитель: <span id="mines-mult" style="color:var(--accent-yellow); font-weight:bold;">x1.00</span></div>
+            <div>Приз: <span id="mines-prize" style="font-weight:bold;">0 ⭐</span></div>
+        </div>
+        
+        <div class="mines-grid" id="mines-grid">
+            <!-- Клетки генерируются в JS -->
+        </div>
+        <button class="main-btn ready" id="mines-cashout" style="display:none;" onclick="cashoutMines()">Забрать выигрыш</button>
+    </div>
+
+    <!-- ЭКРАН 4: РУЛЕТКА -->
+    <div id="screen-roulette" class="screen">
+        <div class="roulette-container">
+            <div class="wheel-wrapper">
+                <div class="wheel-pointer"></div>
+                <div class="wheel" id="wheel"></div>
+                <div class="wheel-center"></div>
+            </div>
+            
+            <div style="font-size: 18px; font-weight:bold; margin-bottom:20px; color:var(--text-muted);">
+                Ставка: 100 ⭐
+            </div>
+
+            <div class="bet-buttons">
+                <button class="bet-btn-roulette red" onclick="spinRoulette('red')">КРАСНОЕ</button>
+                <button class="bet-btn-roulette black" onclick="spinRoulette('black')">ЧЕРНОЕ</button>
+                <button class="bet-btn-roulette green" onclick="spinRoulette('green')">ЗЕРО</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const tg = window.Telegram.WebApp;
+        tg.expand();
+        tg.headerColor = '#171721';
+        tg.backgroundColor = '#171721';
+
+        // --- СИСТЕМА БАЛАНСА (localStorage) ---
+        let balance = parseInt(localStorage.getItem('mecha_balance'));
+        
+        // Если баланса нет, выдаем 1000 приветственных звезд
+        if (isNaN(balance)) {
+            balance = 1000;
+            localStorage.setItem('mecha_balance', balance);
+        }
+
+        function updateBalanceUI() {
+            document.getElementById('user-balance').textContent = balance;
+            localStorage.setItem('mecha_balance', balance);
+        }
+
+        function changeBalance(amount) {
+            balance += amount;
+            if (balance < 0) balance = 0; // Защита от минуса
+            updateBalanceUI();
+        }
+
+        // --- НАВИГАЦИЯ ---
+        function showScreen(screenName) {
+            document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+            document.getElementById('screen-' + screenName).classList.add('active');
+            
+            const backBtn = document.getElementById('back-btn');
+            const title = document.getElementById('page-title');
+
+            if (screenName === 'menu') {
+                backBtn.style.display = 'none';
+                title.textContent = 'Казино';
+            } else {
+                backBtn.style.display = 'flex';
+                if(screenName === 'upgrade') title.textContent = 'Апгрейд';
+                if(screenName === 'mines') title.textContent = 'Сапер';
+                if(screenName === 'roulette') title.textContent = 'Рулетка';
+            }
+        }
+
+        // --- ИГРА 1: АПГРЕЙД ---
+        let upMult = 0;
+        function setUpgradeMult(mult, btn) {
+            document.querySelectorAll('#screen-upgrade .mult-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            upMult = mult;
+            
+            document.getElementById('up-chance').textContent = Math.round(100 / mult) + '%';
+            document.getElementById('up-mult').textContent = '×' + mult;
+            
+            const actionBtn = document.getElementById('up-action-btn');
+            actionBtn.textContent = 'Апгрейд за ⭐ ' + (100 * mult);
+            actionBtn.classList.add('ready');
+        }
+
+        function playUpgrade() {
+            if (upMult === 0) return tg.showAlert('Выберите множитель!');
+            if (balance < 100 * upMult) return tg.showAlert('Недостаточно средств!');
+            
+            changeBalance(-(100 * upMult));
+            
+            const btn = document.getElementById('up-action-btn');
+            btn.textContent = 'Крутим...';
+            setTimeout(() => {
+                const win = Math.random() > (1 - (1/upMult)); // Шанс победы зависит от множителя
+                if (win) {
+                    const winAmount = (100 * upMult) * upMult;
+                    changeBalance(winAmount);
+                    tg.showAlert('🎉 Вы выиграли ' + winAmount + ' ⭐!');
+                } else {
+                    tg.showAlert('💥 Неудача. Попробуйте еще раз.');
+                }
+                btn.textContent = 'Играть еще раз';
+            }, 1000);
+        }
+
+        // --- ИГРА 2: САПЕР ---
+        let minesCount = 3;
+        let minePositions = [];
+        let openedCells = 0;
+        let currentMult = 1.0;
+        let isGameOver = false;
+        let baseBet = 100;
+
+        function setMines(count, btn) {
+            if (isGameOver) return;
+            document.querySelectorAll('.mines-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            minesCount = count;
+            resetMines();
+        }
+
+        function resetMines() {
+            minePositions = [];
+            openedCells = 0;
+            currentMult = 1.0;
+            isGameOver = false;
+            document.getElementById('mines-cashout').style.display = 'none';
+            document.getElementById('mines-mult').textContent = 'x1.00';
+            document.getElementById('mines-prize').textContent = '0 ⭐';
+            
+            const grid = document.getElementById('mines-grid');
+            grid.innerHTML = '';
+            
+            while(minePositions.length < minesCount) {
+                let pos = Math.floor(Math.random() * 25);
+                if(!minePositions.includes(pos)) minePositions.push(pos);
+            }
+
+            for(let i = 0; i < 25; i++) {
+                const cell = document.createElement('div');
+                cell.className = 'cell';
+                cell.dataset.index = i;
+                cell.onclick = () => openCell(cell, i);
+                grid.appendChild(cell);
+            }
+        }
+
+        function openCell(cell, index) {
+            if (isGameOver || cell.classList.contains('opened')) return;
+
+            cell.classList.add('opened');
+
+            if (minePositions.includes(index)) {
+                cell.classList.add('mine');
+                cell.textContent = '💥';
+                isGameOver = true;
+                revealAllMines();
+                changeBalance(-baseBet); // Списываем ставку при проигрыше
+                tg.showAlert('💥 Вы подорвались!');
+                document.getElementById('mines-cashout').style.display = 'none';
+                setTimeout(resetMines, 2000);
+            } else {
+                cell.textContent = '💎';
+                cell.style.background = '#2a2a3d';
+                openedCells++;
+                
+                let factor = 1 + (minesCount * 0.15); 
+                currentMult = (currentMult * factor).toFixed(2);
+                
+                let prize = Math.floor(baseBet * currentMult);
+                
+                document.getElementById('mines-mult').textContent = 'x' + currentMult;
+                document.getElementById('mines-prize').textContent = prize + ' ⭐';
+                
+                const cashoutBtn = document.getElementById('mines-cashout');
+                cashoutBtn.style.display = 'block';
+                cashoutBtn.textContent = 'Забрать ' + prize + ' ⭐';
+            }
+        }
+
+        function revealAllMines() {
+            document.querySelectorAll('.cell').forEach((cell, i) => {
+                if (minePositions.includes(i)) {
+                    cell.classList.add('mine');
+                    cell.textContent = '💣';
+                }
+            });
+        }
+
+        function cashoutMines() {
+            if (!isGameOver && openedCells > 0) {
+                const prize = Math.floor(baseBet * currentMult);
+                changeBalance(prize);
+                tg.showAlert('✅ Вы забрали ' + prize + ' ⭐');
+                resetMines();
+            }
+        }
+
+        // --- ИГРА 3: РУЛЕТКА ---
+        let isSpinning = false;
+        let currentRotation = 0;
+
+        function spinRoulette(color) {
+            if (isSpinning) return;
+            if (balance < 100) return tg.showAlert('Недостаточно средств!');
+            
+            isSpinning = true;
+            changeBalance(-100); // Списываем ставку
+
+            const wheel = document.getElementById('wheel');
+            
+            const random = Math.random() * 100;
+            let winColor = 'red';
+            if (random > 48 && random <= 96) winColor = 'black';
+            else if (random > 96) winColor = 'green';
+            
+            let targetAngle = 0;
+            if (winColor === 'red') {
+                const centers = [8, 40, 72];
+                targetAngle = centers[Math.floor(Math.random() * centers.length)];
+            } else if (winColor === 'black') {
+                const centers = [24, 56, 88];
+                targetAngle = centers[Math.floor(Math.random() * centers.length)];
+            } else {
+                targetAngle = 98;
+            }
+
+            let spinAngle = 360 * 5 + (360 - targetAngle);
+            currentRotation += spinAngle;
+            
+            wheel.style.transform = `rotate(${currentRotation}deg)`;
+
+            setTimeout(() => {
+                isSpinning = false;
+                if (color === winColor) {
+                    if (winColor === 'green') {
+                        changeBalance(1400);
+                        tg.showAlert('🟢 ЗЕРО! Вы выиграли 1400 ⭐! (x14)');
+                    } else {
+                        changeBalance(200);
+                        tg.showAlert('✅ Вы выиграли 200 ⭐! (x2)');
+                    }
+                } else {
+                    tg.showAlert('❌ Вы проиграли. Выпало: ' + (winColor === 'green' ? 'Зеро' : winColor === 'red' ? 'Красное' : 'Черное'));
+                }
+                
+                if (currentRotation > 3600) {
+                    currentRotation = currentRotation % 360;
+                    wheel.style.transition = 'none';
+                    wheel.style.transform = `rotate(${currentRotation}deg)`;
+                    setTimeout(() => wheel.style.transition = 'transform 3s cubic-bezier(0.25, 0.1, 0.25, 1)', 50);
+                }
+            }, 3100);
+        }
+
+        // --- ВЫВОД СРЕДСТВ ---
+        function withdrawStars() {
+            if (balance < 100) {
+                tg.showAlert('Минимальная сумма вывода — 100 ⭐');
+                return;
+            }
+
+            // Отправляем данные боту (он это получит в событии web_app_data)
+            const data = {
+                action: 'withdraw',
+                amount: balance
+            };
+            
+            tg.sendData(JSON.stringify(data));
+            tg.showAlert('Заявка на вывод ' + balance + ' ⭐ отправлена в бота!');
+            
+            // Обнуляем баланс после вывода
+            balance = 0;
+            updateBalanceUI();
+        }
+
+        // Инициализация при запуске
+        updateBalanceUI();
+        resetMines();
+    </script>
+</body>
+</html>
