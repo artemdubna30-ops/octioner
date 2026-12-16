@@ -266,7 +266,6 @@
     <div class="glow-orb orb-1"></div>
     <div class="glow-orb orb-2"></div>
 
-    <!-- РЕГИСТРАЦИЯ -->
     <div class="register-modal" id="register-modal">
         <div class="register-card">
             <div class="register-title">Добро пожаловать!</div>
@@ -557,8 +556,8 @@
 
     <script>
         // --- НАСТРОЙКИ ---
-        const API_URL = "http://127.0.0.1:8000"; // Адрес вашего FastAPI
-        const ADMIN_NICK = "KessIV"; // <-- ваш ник админа
+        const API_URL = "http://127.0.0.1:8000";
+        const ADMIN_NICK = "KessIV";
 
         // --- ГЛОБАЛЬНЫЕ ПЕРЕМЕННЫЕ ---
         let currentUser = null;
@@ -601,24 +600,31 @@
         tg.backgroundColor = '#0b0b12';
 
         // --- API ---
-        async function apiLoad(nick) {
+        async function apiLoadByNick(nick) {
             const res = await fetch(`${API_URL}/api/load`, {
                 method: 'POST',
                 headers: {'Content-Type': 'application/json'},
                 body: JSON.stringify({ nick: nick })
             });
-            if (!res.ok) {
-                const err = await res.json();
-                throw new Error(err.detail || 'Load failed');
-            }
+            if (!res.ok) throw new Error('Load failed');
             const data = await res.json();
             balance = data.balance;
-            myInventory = data.inventory;
+            myInventory = data.inventory || [];
             promoUsed = data.promoUsed || false;
             renderInventory();
             renderProfileGifts();
             renderCraftInventory();
             updateUI();
+        }
+
+        async function apiLoadByUserId(userId) {
+            const res = await fetch(`${API_URL}/api/load`, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ user_id: userId })
+            });
+            if (!res.ok) throw new Error('Load failed');
+            return await res.json();
         }
 
         async function apiSave() {
@@ -634,7 +640,7 @@
             });
         }
 
-        // --- РЕГИСТРАЦИЯ / ЛОГИН ---
+        // --- РЕГИСТРАЦИЯ ---
         async function registerUser() {
             const input = document.getElementById('register-input');
             const errorEl = document.getElementById('register-error');
@@ -648,12 +654,13 @@
                 return;
             }
             
+            const userId = tg.initDataUnsafe?.user?.id || null;
+            
             try {
-                // Пытаемся зарегистрировать (сервер проверит уникальность)
                 const res = await fetch(`${API_URL}/api/register`, {
                     method: 'POST',
                     headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({ nick: nick })
+                    body: JSON.stringify({ nick: nick, user_id: userId })
                 });
                 
                 if (!res.ok) {
@@ -665,6 +672,7 @@
                 
                 currentUser = nick;
                 localStorage.setItem('aurora_current_user', nick);
+                if (userId) localStorage.setItem('aurora_user_id', String(userId));
                 
                 document.getElementById('register-modal').classList.add('hidden');
                 document.getElementById('user-name').textContent = nick;
@@ -674,13 +682,14 @@
                     document.getElementById('admin-btn').classList.add('active');
                 }
                 
-                await apiLoad(nick);
+                await apiLoadByNick(nick);
             } catch (e) {
                 errorEl.textContent = 'Ошибка сети: ' + e.message;
                 errorEl.style.display = 'block';
             }
         }
 
+        // --- АВТОЛОГИН ---
         window.addEventListener('load', async () => {
             const savedUser = localStorage.getItem('aurora_current_user');
             if (savedUser) {
@@ -688,17 +697,38 @@
                 document.getElementById('register-modal').classList.add('hidden');
                 document.getElementById('user-name').textContent = savedUser;
                 document.getElementById('user-tag').textContent = `@${savedUser}`;
-                
-                if (savedUser === ADMIN_NICK) {
-                    document.getElementById('admin-btn').classList.add('active');
-                }
-                
+                if (savedUser === ADMIN_NICK) document.getElementById('admin-btn').classList.add('active');
                 try {
-                    await apiLoad(savedUser);
+                    await apiLoadByNick(savedUser);
+                    return;
                 } catch (e) {
-                    console.error('Ошибка загрузки:', e);
+                    console.warn('localStorage ник не найден на сервере');
                 }
             }
+            
+            const userId = tg.initDataUnsafe?.user?.id;
+            if (userId) {
+                try {
+                    const data = await apiLoadByUserId(userId);
+                    currentUser = data.nick;
+                    localStorage.setItem('aurora_current_user', currentUser);
+                    document.getElementById('register-modal').classList.add('hidden');
+                    document.getElementById('user-name').textContent = currentUser;
+                    document.getElementById('user-tag').textContent = `@${currentUser}`;
+                    if (currentUser === ADMIN_NICK) document.getElementById('admin-btn').classList.add('active');
+                    balance = data.balance;
+                    myInventory = data.inventory || [];
+                    renderInventory();
+                    renderProfileGifts();
+                    renderCraftInventory();
+                    updateUI();
+                    return;
+                } catch (e) {
+                    console.log('Пользователь ещё не зарегистрирован');
+                }
+            }
+            
+            document.getElementById('register-modal').classList.remove('hidden');
         });
 
         function updateUI() {
