@@ -147,7 +147,6 @@
         .btn-promo { width: 100%; background: transparent; color: var(--accent-yellow); border: 1px dashed var(--accent-yellow); padding: 16px; border-radius: 14px; font-weight: 700; font-size: 15px; cursor: pointer; }
         .btn-admin-panel { width: 100%; background: transparent; color: #ff3d00; border: 1px dashed #ff3d00; padding: 16px; border-radius: 14px; font-weight: 700; font-size: 15px; cursor: pointer; display: none; }
         .btn-admin-panel.active { display: block; }
-        .btn-logout { width: 100%; background: transparent; color: var(--text-muted); border: 1px solid var(--card-border); padding: 16px; border-radius: 14px; font-weight: 700; font-size: 15px; cursor: pointer; }
 
         .profile-gifts-title { font-size: 18px; font-weight: 800; margin: 20px 0 10px 0; text-align: left; display: flex; align-items: center; gap: 8px; }
         .profile-gifts-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 20px; }
@@ -188,6 +187,7 @@
             padding: 16px; border-radius: 14px; font-weight: 800; font-size: 16px; cursor: pointer;
             box-shadow: 0 4px 20px var(--accent-purple-glow);
         }
+        .register-error { color: var(--accent-red); font-size: 13px; margin-bottom: 10px; display: none; }
 
         .modal-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.85); backdrop-filter: blur(5px); z-index: 200; display: none; flex-direction: column; justify-content: flex-end; }
         .modal-overlay.active { display: flex; }
@@ -271,6 +271,7 @@
         <div class="register-card">
             <div class="register-title">Добро пожаловать!</div>
             <div class="register-subtitle">Введите ваш никнейм (например, KessIV)</div>
+            <div class="register-error" id="register-error"></div>
             <input type="text" id="register-input" class="register-input" placeholder="Ваш ник" maxlength="20">
             <button class="register-btn" onclick="registerUser()">Начать игру</button>
         </div>
@@ -430,8 +431,7 @@
                 <button class="btn-deposit" onclick="tg.showAlert('Пополнение в разработке')">Пополнить</button>
                 <button class="btn-withdraw" onclick="withdrawStars()">Вывести</button>
                 <button class="btn-promo" onclick="openPromoModal()">🎟️ Промокод</button>
-                <button class="btn-admin-panel active" onclick="openAdminPanel()">⚙️ Админ-панель</button>
-                <button class="btn-logout" onclick="logout()">🚪 Выйти</button>
+                <button class="btn-admin-panel" id="admin-btn" onclick="openAdminPanel()">⚙️ Админ-панель</button>
             </div>
         </div>
 
@@ -558,6 +558,7 @@
     <script>
         // --- НАСТРОЙКИ ---
         const API_URL = "http://127.0.0.1:8000"; // Адрес вашего FastAPI
+        const ADMIN_NICK = "KessIV"; // <-- ваш ник админа
 
         // --- ГЛОБАЛЬНЫЕ ПЕРЕМЕННЫЕ ---
         let currentUser = null;
@@ -606,6 +607,10 @@
                 headers: {'Content-Type': 'application/json'},
                 body: JSON.stringify({ nick: nick })
             });
+            if (!res.ok) {
+                const err = await res.json();
+                throw new Error(err.detail || 'Load failed');
+            }
             const data = await res.json();
             balance = data.balance;
             myInventory = data.inventory;
@@ -632,19 +637,48 @@
         // --- РЕГИСТРАЦИЯ / ЛОГИН ---
         async function registerUser() {
             const input = document.getElementById('register-input');
+            const errorEl = document.getElementById('register-error');
             const nick = input.value.trim();
+            
+            errorEl.style.display = 'none';
+            
             if (nick.length < 2) {
-                tg.showAlert('Ник должен быть не короче 2 символов');
+                errorEl.textContent = 'Ник должен быть не короче 2 символов';
+                errorEl.style.display = 'block';
                 return;
             }
-            currentUser = nick;
-            localStorage.setItem('aurora_current_user', nick);
             
-            await apiLoad(nick);
-            
-            document.getElementById('register-modal').classList.add('hidden');
-            document.getElementById('user-name').textContent = nick;
-            document.getElementById('user-tag').textContent = `@${nick}`;
+            try {
+                // Пытаемся зарегистрировать (сервер проверит уникальность)
+                const res = await fetch(`${API_URL}/api/register`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ nick: nick })
+                });
+                
+                if (!res.ok) {
+                    const err = await res.json();
+                    errorEl.textContent = err.detail || 'Такой ник уже используется';
+                    errorEl.style.display = 'block';
+                    return;
+                }
+                
+                currentUser = nick;
+                localStorage.setItem('aurora_current_user', nick);
+                
+                document.getElementById('register-modal').classList.add('hidden');
+                document.getElementById('user-name').textContent = nick;
+                document.getElementById('user-tag').textContent = `@${nick}`;
+                
+                if (nick === ADMIN_NICK) {
+                    document.getElementById('admin-btn').classList.add('active');
+                }
+                
+                await apiLoad(nick);
+            } catch (e) {
+                errorEl.textContent = 'Ошибка сети: ' + e.message;
+                errorEl.style.display = 'block';
+            }
         }
 
         window.addEventListener('load', async () => {
@@ -654,7 +688,16 @@
                 document.getElementById('register-modal').classList.add('hidden');
                 document.getElementById('user-name').textContent = savedUser;
                 document.getElementById('user-tag').textContent = `@${savedUser}`;
-                await apiLoad(savedUser);
+                
+                if (savedUser === ADMIN_NICK) {
+                    document.getElementById('admin-btn').classList.add('active');
+                }
+                
+                try {
+                    await apiLoad(savedUser);
+                } catch (e) {
+                    console.error('Ошибка загрузки:', e);
+                }
             }
         });
 
@@ -1149,8 +1192,12 @@
             showResultModal(true, resultGift);
         }
 
-        // --- АДМИН ПАНЕЛЬ (в HTML) ---
+        // --- АДМИН ПАНЕЛЬ ---
         function openAdminPanel() {
+            if (currentUser !== ADMIN_NICK) {
+                tg.showAlert('У вас нет доступа');
+                return;
+            }
             const grid = document.getElementById('admin-gifts-grid');
             grid.innerHTML = '';
             GIFT_TYPES.forEach(gift => {
@@ -1176,12 +1223,6 @@
             myInventory.push({ ...gift, invId: Date.now() + Math.random() });
             saveInventory();
             tg.showAlert(`🎁 Выдан ${gift.name}!`);
-        }
-
-        // --- ВЫХОД ---
-        function logout() {
-            localStorage.removeItem('aurora_current_user');
-            location.reload();
         }
 
         // --- ИГРЫ ---
