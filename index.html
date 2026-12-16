@@ -1,1323 +1,2141 @@
-<!DOCTYPE html>
-<html lang="ru">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>AuroraGift</title>
-    <script src="https://telegram.org/js/telegram-web-app.js"></script>
-    <style>
-        :root {
-            --bg-color: #0b0b12;
-            --card-bg: rgba(26, 26, 38, 0.7);
-            --card-border: rgba(255, 255, 255, 0.08);
-            --text-color: #ffffff;
-            --text-muted: #8b8b9d;
-            --accent-purple: #7b61ff;
-            --accent-purple-glow: rgba(123, 97, 255, 0.4);
-            --accent-yellow: #ffc107;
-            --accent-green: #00e676;
-            --accent-red: #ff3d00;
-            --nav-bg: rgba(15, 15, 22, 0.9);
+import customtkinter as ctk
+import subprocess
+import threading
+import json
+import os
+import uuid
+import time
+import shutil
+import glob
+import hashlib
+import platform
+import math
+import urllib.request
+import urllib.error
+import webbrowser
+import traceback
+import secrets
+import string
+import minecraft_launcher_lib
+from PIL import Image
+import psutil
+from datetime import datetime
+from tkinter import filedialog
+
+
+# ---------- Проверка зависимостей ----------
+def check_dependencies():
+    missing = []
+    for mod, name in [
+        ("customtkinter", "customtkinter"),
+        ("tkinter", "tkinter (переустанови Python с галочкой 'tcl/tk')"),
+        ("PIL", "Pillow"),
+        ("psutil", "psutil"),
+        ("minecraft_launcher_lib", "minecraft-launcher-lib"),
+    ]:
+        try:
+            __import__(mod)
+        except ImportError:
+            missing.append(name)
+    return missing
+
+
+def show_fatal_error(title, message):
+    print("=" * 60)
+    print(f"ОШИБКА: {title}")
+    print(message)
+    print("=" * 60)
+    try:
+        import tkinter as tk
+        from tkinter import messagebox
+        r = tk.Tk()
+        r.withdraw()
+        messagebox.showerror(title, message)
+        r.destroy()
+    except Exception:
+        pass
+
+
+_missing = check_dependencies()
+if _missing:
+    show_fatal_error(
+        "Geass Launcher — не хватает зависимостей",
+        "Установите следующие пакеты:\n\n"
+        + "\n".join(f"  • {m}" for m in _missing)
+        + "\n\nКоманда:\n"
+        "  pip install customtkinter pillow psutil minecraft-launcher-lib\n"
+    )
+    raise SystemExit(1)
+
+
+# ---------- Настройки ----------
+ctk.set_appearance_mode("dark")
+
+BG_BLACK = "#08080a"
+BG_PANEL = "#0d0d10"
+BG_CARD = "#131317"
+BG_CARD_2 = "#1a1a20"
+BG_HOVER = "#1f1f26"
+WHITE = "#fafafa"
+GRAY = "#71717a"
+GRAY_LIGHT = "#a1a1aa"
+BORDER = "#26262e"
+
+RED_ACCENT = "#ef4444"
+RED_ACCENT_DARK = "#dc2626"
+RED_ACCENT_DIM = "#3a1010"
+YELLOW = "#fbbf24"
+ORANGE = "#f97316"
+GREEN = "#22c55e"
+PURPLE = "#a855f7"
+
+BOT_API_URL = os.getenv("GEASS_API_URL", "http://127.0.0.1:8080")
+API_SECRET = os.getenv("GEASS_API_SECRET", "change_me")
+
+# ---- Базовые пути ----
+_BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+DEFAULT_MC_DIR = os.path.join(_BASE_DIR, "minecraft")
+DEFAULT_GAME_DIR = os.path.join(_BASE_DIR, "gameDirectory")
+
+AUTH_FILE = os.path.join(_BASE_DIR, "geass_auth.json")
+SETTINGS_FILE = os.path.join(_BASE_DIR, "geass_settings.json")
+HW_FILE = os.path.join(_BASE_DIR, "geass_hwid.txt")
+LAST_PLAY_FILE = os.path.join(_BASE_DIR, "geass_last_play.json")
+BROADCAST_FILE = os.path.join(_BASE_DIR, "geass_broadcast.json")
+DEV_FILE = os.path.join(_BASE_DIR, "geass_dev.json")
+PROMO_FILE = os.path.join(_BASE_DIR, "geass_promocodes.json")
+SUBSCRIPTION_FILE = os.path.join(_BASE_DIR, "geass_subscription.json")
+
+IMG_DIR = os.path.join(_BASE_DIR, "image")
+LOGO_PATH = os.path.join(IMG_DIR, "logo.png")
+ICO_PATH = os.path.join(IMG_DIR, "logo.ico")
+LOG_DIR = os.path.join(_BASE_DIR, "logs")
+AVATAR_DIR = os.path.join(IMG_DIR, "avatars")
+
+MOD_TARGET_VERSION = "1.21.4"
+MOD_MIN_SIZE = 1024
+
+MOD_SOURCE_DIR = os.path.join(_BASE_DIR, "mod")
+if not os.path.isdir(MOD_SOURCE_DIR):
+    MOD_SOURCE_DIR = _BASE_DIR
+
+for d in (LOG_DIR, AVATAR_DIR):
+    os.makedirs(d, exist_ok=True)
+
+VERSIONS = [
+    ("1.21.4", "fabric"),
+    ("1.20.1", "fabric"),
+    ("1.16.5", "fabric"),
+]
+FIXED_VERSIONS = [v[0] for v in VERSIONS]
+
+FABRIC_LOADER_OVERRIDE = {
+    "1.16.5": "0.14.24",
+}
+
+RAM_MIN_MB = 512
+RAM_MAX_MB_64 = 8192
+RAM_MAX_MB_32 = 1024
+RAM_SYSTEM_RESERVE_MB = 1536
+RAM_XMS_MAX_MB = 2048
+
+_JAVA_PATH_CACHE = {}
+_JAVA_BITS_CACHE = {}
+
+
+def _font(size=13, weight="normal", family="Segoe UI"):
+    return ctk.CTkFont(family=family, size=size, weight=weight)
+
+
+def ensure_ico():
+    if os.path.exists(ICO_PATH) or not os.path.exists(LOGO_PATH):
+        return ICO_PATH if os.path.exists(ICO_PATH) else None
+    try:
+        img = Image.open(LOGO_PATH).convert("RGBA")
+        img.save(ICO_PATH, format="ICO",
+                 sizes=[(256, 256), (64, 64), (48, 48), (32, 32), (16, 16)])
+        return ICO_PATH
+    except Exception:
+        return None
+
+
+def set_window_icon(win):
+    ico = ensure_ico()
+    if ico:
+        try:
+            win.iconbitmap(default=ico)
+        except Exception:
+            pass
+
+
+def load_settings():
+    if os.path.exists(SETTINGS_FILE):
+        try:
+            with open(SETTINGS_FILE) as f:
+                s = json.load(f)
+            s.setdefault("ram", 2048)
+            s.setdefault("streamer_mode", False)
+            s.setdefault("mc_dir", DEFAULT_MC_DIR)
+            return s
+        except Exception:
+            pass
+    return {"ram": 2048, "streamer_mode": False, "mc_dir": DEFAULT_MC_DIR}
+
+
+def save_settings(s):
+    with open(SETTINGS_FILE, "w") as f:
+        json.dump(s, f, indent=2)
+
+
+# ---------- HWID ----------
+def get_hardware_id() -> str:
+    if os.path.exists(HW_FILE):
+        try:
+            with open(HW_FILE) as f:
+                hw = f.read().strip()
+                if hw:
+                    return hw
+        except Exception:
+            pass
+    parts = []
+    try:
+        parts.append(str(uuid.getnode()))
+    except Exception:
+        pass
+    try:
+        parts.append(platform.node() or "")
+    except Exception:
+        pass
+    try:
+        parts.append(platform.processor() or "")
+    except Exception:
+        pass
+    if os.name == "nt":
+        try:
+            out = subprocess.check_output(
+                "wmic diskdrive get serialnumber",
+                shell=True, stderr=subprocess.DEVNULL, timeout=5
+            ).decode(errors="ignore")
+            serials = [l.strip() for l in out.splitlines()[1:] if l.strip()]
+            parts.extend(serials)
+        except Exception:
+            pass
+    else:
+        for path in ("/etc/machine-id", "/var/lib/dbus/machine-id"):
+            if os.path.exists(path):
+                try:
+                    with open(path) as f:
+                        parts.append(f.read().strip())
+                except Exception:
+                    pass
+                break
+    raw = "|".join(parts) or f"fallback_{uuid.uuid4()}"
+    hw = hashlib.sha256(raw.encode()).hexdigest()[:32]
+    try:
+        with open(HW_FILE, "w") as f:
+            f.write(hw)
+    except Exception:
+        pass
+    return hw
+
+
+# ---------- HTTP API ----------
+def _api_post(path: str, payload: dict, timeout: float = 8.0):
+    url = BOT_API_URL.rstrip("/") + path
+    data = json.dumps(payload).encode("utf-8")
+    req = urllib.request.Request(
+        url, data=data, method="POST",
+        headers={"Content-Type": "application/json", "X-API-Secret": API_SECRET},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return json.loads(resp.read().decode("utf-8")), None
+    except urllib.error.HTTPError as e:
+        try:
+            body = json.loads(e.read().decode("utf-8"))
+            return body, None
+        except Exception:
+            return None, f"HTTP {e.code}"
+    except Exception as e:
+        return None, str(e)
+
+
+def api_request_code(username: str):
+    res, err = _api_post("/api/request_code", {"username": username})
+    if err:
+        return False, f"Нет связи с сервером: {err}"
+    if not res.get("ok"):
+        mapping = {
+            "user_not_found": "Пользователь не найден. Откройте бота и напишите /start",
+            "no_active_subscription": "Нет активной подписки. Оформите её в боте.",
+            "empty_username": "Введите юзернейм Telegram",
+            "unauthorized": "Неверный API-секрет лаунчера",
+            "cooldown": f"Подождите {res.get('wait', 10)} сек.",
+        }
+        return False, mapping.get(res.get("error", ""), res.get("error", "Ошибка"))
+    return True, None
+
+
+def api_verify_code(username: str, code: str, hardware_id: str):
+    res, err = _api_post("/api/verify_code", {
+        "username": username, "code": code, "hardware_id": hardware_id
+    })
+    if err:
+        return False, None, f"Нет связи с сервером: {err}"
+    if not res.get("ok"):
+        err_key = res.get("error", "")
+        if err_key == "hw_already_bound":
+            return False, None, res.get("message", "Аккаунт уже используется на другом ПК")
+        mapping = {
+            "user_not_found": "Пользователь не найден",
+            "invalid_code": "Неверный код",
+            "code_used": "Код уже использован. Запросите новый",
+            "code_expired": "Код истёк. Запросите новый",
+            "empty_fields": "Заполните все поля",
+            "empty_hardware_id": "Не удалось определить HWID",
+        }
+        return False, None, mapping.get(err_key, res.get("error", "Ошибка"))
+    return True, res, None
+
+
+# ---------- Последняя игра ----------
+def save_last_play(ver_id):
+    try:
+        with open(LAST_PLAY_FILE, "w") as f:
+            json.dump({"version": ver_id, "timestamp": time.time()}, f)
+    except Exception:
+        pass
+
+
+def load_last_play():
+    if os.path.exists(LAST_PLAY_FILE):
+        try:
+            with open(LAST_PLAY_FILE) as f:
+                return json.load(f)
+        except Exception:
+            pass
+    return None
+
+
+# ---------- Broadcast ----------
+def load_broadcast():
+    if os.path.exists(BROADCAST_FILE):
+        try:
+            with open(BROADCAST_FILE) as f:
+                data = json.load(f)
+            # Проверяем, что сообщение не слишком старое (24 часа)
+            if time.time() - data.get("timestamp", 0) < 86400:
+                return data.get("text", "")
+        except Exception:
+            pass
+    return ""
+
+
+# ---------- Dev mode ----------
+class DevMode:
+    @staticmethod
+    def _load():
+        if os.path.exists(DEV_FILE):
+            try:
+                with open(DEV_FILE) as f:
+                    return json.load(f)
+            except Exception:
+                pass
+        return {"dev_key": None}
+
+    @staticmethod
+    def _save(d):
+        with open(DEV_FILE, "w") as f:
+            json.dump(d, f, indent=2)
+
+    @staticmethod
+    def get_key():
+        d = DevMode._load()
+        if not d.get("dev_key"):
+            d["dev_key"] = secrets.token_hex(8).upper()
+            DevMode._save(d)
+        return d["dev_key"]
+
+    @staticmethod
+    def check_key(key):
+        return key.strip().upper() == DevMode.get_key()
+
+
+# ---------- Промокоды (локальные для админки) ----------
+class PromoManager:
+    @staticmethod
+    def _load():
+        if os.path.exists(PROMO_FILE):
+            try:
+                with open(PROMO_FILE) as f:
+                    return json.load(f)
+            except Exception:
+                pass
+        return {}
+
+    @staticmethod
+    def _save(d):
+        with open(PROMO_FILE, "w") as f:
+            json.dump(d, f, indent=2)
+
+    @staticmethod
+    def generate(length=12, max_uses=1, sub_days=7, valid_days=30, prefix=""):
+        alphabet = string.ascii_uppercase + string.digits
+        for _ in range(50):
+            code = prefix + "".join(secrets.choice(alphabet) for _ in range(length))
+            d = PromoManager._load()
+            if code not in d:
+                break
+        else:
+            return None
+        d[code] = {
+            "created": time.time(),
+            "max_uses": int(max_uses),
+            "used": 0,
+            "sub_days": int(sub_days),
+            "valid_until": time.time() + valid_days * 86400,
+        }
+        PromoManager._save(d)
+        return code
+
+    @staticmethod
+    def all():
+        return PromoManager._load()
+
+    @staticmethod
+    def delete(code):
+        d = PromoManager._load()
+        d.pop(code, None)
+        PromoManager._save(d)
+
+
+# ---------- Auth ----------
+class GeassAuth:
+    def __init__(self):
+        self.user = None
+        self.load()
+
+    def load(self):
+        if os.path.exists(AUTH_FILE):
+            try:
+                with open(AUTH_FILE) as f:
+                    self.user = json.load(f).get("user")
+            except Exception:
+                pass
+
+    def save(self):
+        with open(AUTH_FILE, "w") as f:
+            json.dump({"user": self.user}, f)
+
+    def login(self, data: dict):
+        username = data.get("minecraft_nick") or "Player"
+        self.user = {
+            "username": username,
+            "tg_username": data.get("tg_username"),
+            "uuid": str(uuid.uuid4()),
+            "telegram_id": data.get("telegram_id"),
+            "subscription_expires": data.get("subscription_expires", 0),
+        }
+        self.save()
+
+    def logout(self):
+        self.user = None
+        if os.path.exists(AUTH_FILE):
+            os.remove(AUTH_FILE)
+
+    def is_sub_active(self):
+        if not self.user:
+            return False
+        return self.user.get("subscription_expires", 0) > time.time()
+
+    def days_left(self):
+        if not self.user:
+            return 0
+        exp = self.user.get("subscription_expires", 0)
+        return max(0, int((exp - time.time()) / 86400))
+
+    def get_launch_options(self, mc_version, ram_mb=2048, game_dir=None):
+        if not self.user:
+            return None
+        java = find_java_for_version(mc_version)
+        bits = get_java_bitness(java)
+        if bits == 32:
+            ram_mb = min(int(ram_mb), RAM_MAX_MB_32)
+        else:
+            ram_mb = min(int(ram_mb), get_max_ram_for_java(java))
+        ram_mb = max(ram_mb, RAM_MIN_MB)
+        xms = min(max(512, ram_mb // 2), RAM_XMS_MAX_MB)
+        return {
+            "username": self.user["username"],
+            "uuid": self.user["uuid"],
+            "token": "offline",
+            "launcherName": "GeassLauncher",
+            "launcherVersion": "3.2",
+            "executablePath": java,
+            "gameDirectory": game_dir or DEFAULT_GAME_DIR,
+            "jvmArguments": [
+                f"-Xmx{ram_mb}M",
+                f"-Xms{xms}M",
+                "-Dfile.encoding=UTF-8",
+                "-Dfabric.debug.disableClassPathIsolation=true",
+            ],
         }
 
-        * {
-            box-sizing: border-box;
-            margin: 0;
-            padding: 0;
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-            -webkit-tap-highlight-color: transparent;
-            user-select: none;
-        }
-
-        body {
-            background-color: var(--bg-color);
-            color: var(--text-color);
-            min-height: 100vh;
-            display: flex;
-            flex-direction: column;
-            overflow-x: hidden;
-            padding-bottom: 90px;
-            position: relative;
-            z-index: 1;
-        }
-
-        #snow-container { position: fixed; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; overflow: hidden; }
-        .snowflake { position: absolute; top: -10px; background: white; border-radius: 50%; opacity: 0.6; animation: fall linear infinite; box-shadow: 0 0 8px 2px rgba(255,255,255,0.3); }
-        @keyframes fall { to { transform: translateY(110vh); } }
-
-        .glow-orb { position: fixed; border-radius: 50%; filter: blur(80px); z-index: 0; opacity: 0.3; pointer-events: none; }
-        .orb-1 { background: var(--accent-purple); width: 300px; height: 300px; top: -100px; left: -100px; }
-        .orb-2 { background: var(--accent-green); width: 250px; height: 250px; bottom: 50px; right: -100px; opacity: 0.15;}
-
-        .header {
-            display: flex; justify-content: space-between; align-items: center;
-            padding: 10px 15px; position: sticky; top: 0; z-index: 10;
-            background: rgba(11, 11, 18, 0.95); backdrop-filter: blur(15px);
-            border-bottom: 1px solid rgba(255,255,255,0.05);
-        }
-        .header-left { display: flex; align-items: center; gap: 5px; }
-        .logo-icon { font-size: 24px; color: var(--accent-purple); transform: rotate(-15deg); }
-        .logo-text { font-size: 20px; font-weight: 900; letter-spacing: 1px; line-height: 1; }
-        .header-right { display: flex; align-items: center; gap: 8px; }
-        .balance-container { display: flex; align-items: center; background: #1c1c28; border-radius: 20px; padding: 4px 6px 4px 12px; gap: 8px; border: 1px solid rgba(255,255,255,0.05); }
-        .balance-val { display: flex; align-items: center; gap: 4px; font-size: 15px; font-weight: 700; cursor: pointer; }
-        .balance-val span { color: var(--accent-yellow); }
-        .balance-arrow { font-size: 10px; color: var(--text-muted); }
-        .btn-plus { width: 24px; height: 24px; border-radius: 50%; background: var(--accent-purple); display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 16px; cursor: pointer; }
-        .icon-btn { width: 36px; height: 36px; border-radius: 50%; background: #1c1c28; display: flex; align-items: center; justify-content: center; font-size: 18px; border: 1px solid rgba(255,255,255,0.05); cursor: pointer; }
-        .icon-btn.avatar img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
-
-        .screen { display: none; flex: 1; flex-direction: column; padding: 0 15px; position: relative; z-index: 2; }
-        .screen.active { display: flex; animation: fadeIn 0.3s ease; }
-        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
-
-        .game-list { display: flex; flex-direction: column; gap: 12px; margin-top: 15px; }
-        .game-card-big { background: linear-gradient(135deg, var(--card-bg), rgba(42, 42, 61, 0.6)); border-radius: 20px; padding: 20px; position: relative; border: 1px solid var(--card-border); display: flex; flex-direction: column; justify-content: center; cursor: pointer; min-height: 100px; overflow: hidden; }
-        .game-card-big h3 { font-size: 22px; font-weight: 800; margin-bottom: 5px; z-index: 2; }
-        .game-card-big p { font-size: 13px; color: var(--text-muted); z-index: 2; width: 70%; }
-        
-        .decor-icon { position: absolute; right: 15px; top: 50%; transform: translateY(-50%); width: 50px; height: 50px; object-fit: contain; filter: drop-shadow(0 0 10px rgba(255,255,255,0.2)); }
-        .decor-icon.rocket { filter: drop-shadow(0 0 10px rgba(255, 100, 0, 0.5)) invert(1) sepia(1) saturate(5) hue-rotate(-20deg); }
-        .decor-icon.bomb { filter: drop-shadow(0 0 10px rgba(255, 0, 0, 0.5)) invert(1) sepia(1) saturate(5) hue-rotate(-40deg); }
-
-        .upgrade-wrapper { background: var(--card-bg); border-radius: 24px; padding: 20px; margin-top: 15px; border: 1px solid var(--card-border); position: relative; }
-        .upgrade-top-section { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; }
-        .upgrade-stat { text-align: center; flex: 1; }
-        .upgrade-stat-value { font-size: 28px; font-weight: 900; }
-        .upgrade-stat-value.chance { color: var(--accent-green); }
-        .upgrade-stat-label { font-size: 12px; color: var(--text-muted); font-weight: 600; }
-        
-        .upgrade-circle-container { position: relative; width: 160px; height: 160px; display: flex; align-items: center; justify-content: center; margin: 0 10px; }
-        .upgrade-svg { position: absolute; top: 0; left: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
-        .upgrade-circle-bg { fill: none; stroke: #1c1c28; stroke-width: 8; }
-        .upgrade-circle-success { fill: none; stroke: var(--accent-green); stroke-width: 8; stroke-linecap: butt; transition: stroke-dasharray 0.3s ease; }
-        
-        .upgrade-arrow-wrapper { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 5; }
-        .upgrade-arrow { position: absolute; top: -12px; left: 50%; transform: translateX(-50%); border-left: 10px solid transparent; border-right: 10px solid transparent; border-top: 18px solid var(--accent-yellow); filter: drop-shadow(0 0 5px rgba(255, 193, 7, 0.8)); }
-        
-        .upgrade-center-icon { width: 80px; height: 80px; z-index: 2; display: flex; align-items: center; justify-content: center; }
-        .upgrade-center-icon img { max-width: 100%; max-height: 100%; object-fit: contain; filter: drop-shadow(0 0 10px rgba(255,255,255,0.2)); }
-
-        .upgrade-bet-section { display: flex; gap: 10px; margin-bottom: 20px; align-items: center; }
-        .upgrade-bet-box { flex: 1; background: var(--card-bg); border-radius: 16px; padding: 12px; border: 1px solid var(--card-border); display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; min-height: 80px; cursor: pointer; }
-        .upgrade-bet-label { font-size: 11px; color: var(--text-muted); position: absolute; top: 8px; left: 12px; }
-        .upgrade-bet-content { display: flex; align-items: center; gap: 8px; margin-top: 15px; }
-        .upgrade-bet-content img { width: 36px; height: 36px; object-fit: contain; }
-        .upgrade-bet-content .name { font-size: 14px; font-weight: 700; }
-        .upgrade-bet-content .value { font-size: 12px; color: var(--accent-yellow); font-weight: 600; }
-        .upgrade-arrow-right { color: var(--text-muted); font-size: 20px; }
-
-        .upgrade-target-selector { display: flex; gap: 10px; margin-bottom: 20px; }
-        .upgrade-target-btn { flex: 1; background: var(--card-bg); border: 1px solid var(--card-border); color: white; padding: 12px 0; border-radius: 12px; font-weight: 700; font-size: 14px; cursor: pointer; text-align: center; }
-
-        .upgrade-mults { display: flex; gap: 8px; margin-bottom: 25px; }
-        .upgrade-mult-btn { flex: 1; background: var(--card-bg); border: 1px solid var(--card-border); color: white; padding: 12px 0; border-radius: 12px; font-weight: 700; font-size: 14px; cursor: pointer; }
-        .upgrade-mult-btn.active { background: var(--accent-purple); border-color: var(--accent-purple); box-shadow: 0 0 15px var(--accent-purple-glow); }
-
-        .upgrade-action-btn { background: var(--accent-purple); color: white; border: none; padding: 16px; border-radius: 16px; font-size: 16px; font-weight: 700; width: 100%; cursor: pointer; box-shadow: 0 4px 20px var(--accent-purple-glow); }
-        .upgrade-action-btn:disabled { background: #2a2a3d; color: var(--text-muted); box-shadow: none; cursor: not-allowed; }
-
-        .inventory-title { font-size: 16px; font-weight: 700; margin: 20px 0 10px 0; }
-        .inventory-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-        .inv-card { background: var(--card-bg); border-radius: 16px; padding: 10px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; border: 1px solid var(--card-border); cursor: pointer; transition: 0.2s; height: 110px; width: 100%; overflow: hidden; }
-        .inv-card.selected { border-color: var(--accent-purple); box-shadow: 0 0 15px var(--accent-purple-glow); }
-        .inv-card img { width: 48px; height: 48px; object-fit: contain; flex-shrink: 0; }
-        .inv-price { background: rgba(0,0,0,0.5); border-radius: 8px; padding: 4px 0; display: flex; align-items: center; justify-content: center; gap: 4px; font-size: 12px; font-weight: 700; flex-shrink: 0; width: 100%; }
-        .inv-price span { color: var(--accent-yellow); }
-        .inv-empty { grid-column: span 3; font-size: 13px; color: var(--text-muted); padding: 20px 0; text-align: center; }
-        
-        .inv-card.stars-slot { background: rgba(255, 193, 7, 0.1); border-color: rgba(255, 193, 7, 0.3); }
-        .inv-card.stars-slot img { filter: drop-shadow(0 0 10px rgba(255, 193, 7, 0.5)); }
-        .inv-card.stars-slot .inv-price { background: rgba(255, 193, 7, 0.2); color: white; }
-
-        .craft-wrapper { display: flex; flex-direction: column; align-items: center; margin-top: 20px; }
-        .craft-slots { display: flex; gap: 15px; margin-bottom: 20px; }
-        .craft-slot { width: 80px; height: 80px; border-radius: 16px; background: var(--card-bg); border: 2px dashed var(--card-border); display: flex; align-items: center; justify-content: center; font-size: 30px; position: relative; }
-        .craft-slot.filled { border-style: solid; border-color: var(--accent-purple); }
-        .craft-slot img { width: 50px; height: 50px; object-fit: contain; }
-        .craft-plus { font-size: 24px; color: var(--text-muted); display: flex; align-items: center; }
-        .craft-action-btn { background: linear-gradient(90deg, #7b61ff, #a855f7); color: white; border: none; padding: 16px; border-radius: 16px; font-size: 18px; font-weight: 800; width: 100%; cursor: pointer; box-shadow: 0 4px 20px rgba(168, 85, 247, 0.5); margin-bottom: 20px; transition: 0.2s; }
-        .craft-action-btn:disabled { background: #2a2a3d; color: var(--text-muted); box-shadow: none; cursor: not-allowed; }
-
-        .profile-card { background: linear-gradient(135deg, rgba(26, 26, 38, 0.9), rgba(42, 42, 61, 0.5)); border-radius: 24px; padding: 25px 20px; margin: 20px 0; text-align: center; border: 1px solid var(--card-border); box-shadow: 0 10px 30px rgba(0,0,0,0.3); }
-        .avatar-big { width: 90px; height: 90px; background: #2a2a3d; border-radius: 50%; margin: 0 auto 15px; display: flex; align-items: center; justify-content: center; font-size: 40px; border: 2px solid var(--accent-purple); overflow: hidden; box-shadow: 0 0 20px var(--accent-purple-glow); }
-        .avatar-big img { width: 100%; height: 100%; object-fit: cover; }
-        .profile-name { font-size: 20px; font-weight: 800; }
-        .profile-tag { font-size: 14px; color: var(--accent-purple); margin-bottom: 15px; font-weight: 600; }
-        
-        .profile-stats-row { display: flex; justify-content: space-around; margin: 20px 0; padding: 15px 0; border-top: 1px solid var(--card-border); border-bottom: 1px solid var(--card-border); }
-        .profile-stat { display: flex; flex-direction: column; align-items: center; }
-        .profile-stat-value { font-size: 20px; font-weight: 900; color: var(--accent-yellow); }
-        .profile-stat-label { font-size: 12px; color: var(--text-muted); margin-top: 5px; }
-        
-        .profile-balance-value { font-size: 40px; font-weight: 900; display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 20px; }
-        .profile-balance-value span { color: var(--accent-yellow); text-shadow: 0 0 15px rgba(255, 193, 7, 0.4); }
-        
-        .profile-actions { display: flex; flex-direction: column; gap: 10px; }
-        .btn-deposit { width: 100%; background: var(--accent-purple); color: white; border: none; padding: 16px; border-radius: 14px; font-weight: 700; font-size: 15px; cursor: pointer; box-shadow: 0 4px 15px var(--accent-purple-glow); }
-        .btn-withdraw { width: 100%; background: rgba(255,255,255,0.05); color: white; border: 1px solid var(--card-border); padding: 16px; border-radius: 14px; font-weight: 700; font-size: 15px; cursor: pointer; }
-        .btn-promo { width: 100%; background: transparent; color: var(--accent-yellow); border: 1px dashed var(--accent-yellow); padding: 16px; border-radius: 14px; font-weight: 700; font-size: 15px; cursor: pointer; }
-        .btn-admin-panel { width: 100%; background: transparent; color: #ff3d00; border: 1px dashed #ff3d00; padding: 16px; border-radius: 14px; font-weight: 700; font-size: 15px; cursor: pointer; display: none; }
-        .btn-admin-panel.active { display: block; }
-
-        .profile-gifts-title { font-size: 18px; font-weight: 800; margin: 20px 0 10px 0; text-align: left; display: flex; align-items: center; gap: 8px; }
-        .profile-gifts-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 20px; }
-        .gift-item-card { background: var(--card-bg); border-radius: 16px; padding: 10px; display: flex; flex-direction: column; align-items: center; border: 1px solid var(--card-border); position: relative; height: 110px; justify-content: space-between; transition: 0.2s; }
-        .gift-item-card:hover { border-color: var(--accent-purple); }
-        .gift-item-card img { width: 45px; height: 45px; object-fit: contain; }
-        .gift-item-btn { background: var(--accent-green); color: #000; border: none; border-radius: 8px; padding: 5px 10px; font-size: 11px; font-weight: 800; cursor: pointer; width: 100%; margin-top: 5px; }
-
-        .bottom-nav { position: fixed; bottom: 0; left: 0; right: 0; background: var(--nav-bg); backdrop-filter: blur(20px); display: flex; justify-content: space-around; padding: 10px 0 25px; border-top: 1px solid var(--card-border); z-index: 100; }
-        .nav-item { display: flex; flex-direction: column; align-items: center; gap: 6px; color: var(--text-muted); font-size: 11px; cursor: pointer; width: 65px; transition: 0.3s; }
-        .nav-item.active { color: white; }
-        .nav-icon { width: 45px; height: 32px; display: flex; align-items: center; justify-content: center; border-radius: 16px; transition: all 0.3s; }
-        .nav-icon img { width: 20px; height: 20px; object-fit: contain; filter: brightness(0) invert(0.5); transition: 0.3s; }
-        .nav-item.active .nav-icon { background: var(--accent-purple); box-shadow: 0 0 15px var(--accent-purple-glow); transform: translateY(-3px); }
-        .nav-item.active .nav-icon img { filter: brightness(0) invert(1); } 
-
-        .modal-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.85); backdrop-filter: blur(5px); z-index: 200; display: none; flex-direction: column; justify-content: flex-end; }
-        .modal-overlay.active { display: flex; }
-        .modal-content { background: var(--bg-color); border-radius: 24px 24px 0 0; padding: 25px 20px; height: 90vh; display: flex; flex-direction: column; position: relative; }
-        .close-modal { position: absolute; top: 20px; right: 20px; background: rgba(255,255,255,0.1); border: none; color: white; width: 32px; height: 32px; border-radius: 50%; font-size: 16px; cursor: pointer; }
-        .modal-title { font-size: 24px; font-weight: 800; margin-bottom: 25px; text-align: center; }
-
-        .stars-bet-modal { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.85); backdrop-filter: blur(5px); z-index: 400; display: none; flex-direction: column; align-items: center; justify-content: center; padding: 20px; }
-        .stars-bet-modal.active { display: flex; animation: fadeIn 0.2s ease; }
-        .stars-card { background: #1c1c28; border-radius: 24px; padding: 20px; width: 100%; max-width: 340px; border: 1px solid var(--card-border); position: relative; }
-        .stars-card-title { font-size: 22px; font-weight: 800; margin-bottom: 20px; }
-        .stars-close-btn { position: absolute; top: 15px; right: 15px; background: rgba(255,255,255,0.1); border: none; color: white; width: 30px; height: 30px; border-radius: 50%; font-size: 14px; cursor: pointer; }
-        .stars-input-row { display: flex; align-items: center; gap: 15px; margin-bottom: 10px; }
-        .stars-input-row input { flex: 1; background: rgba(0,0,0,0.3); border: 1px solid var(--card-border); padding: 12px 15px; border-radius: 12px; color: white; font-size: 16px; font-weight: 700; outline: none; }
-        .stars-input-row input::placeholder { color: var(--text-muted); }
-        .stars-hint { font-size: 12px; color: var(--text-muted); margin-bottom: 15px; }
-        .stars-quick-btns { display: flex; gap: 8px; margin-bottom: 20px; }
-        .stars-quick-btn { flex: 1; background: rgba(255,255,255,0.05); border: 1px solid var(--card-border); color: white; padding: 10px 0; border-radius: 10px; font-weight: 700; font-size: 13px; cursor: pointer; }
-        .stars-modal-actions { display: flex; gap: 10px; align-items: center; }
-        .stars-text { font-size: 12px; color: var(--text-muted); flex: 1; line-height: 1.3; }
-        .stars-done-btn { background: var(--accent-purple); color: white; border: none; padding: 14px 20px; border-radius: 14px; font-weight: 800; font-size: 15px; cursor: pointer; }
-
-        .target-modal { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.85); backdrop-filter: blur(5px); z-index: 400; display: none; flex-direction: column; align-items: center; justify-content: center; padding: 20px; }
-        .target-modal.active { display: flex; animation: fadeIn 0.2s ease; }
-        .target-card { background: #1c1c28; border-radius: 24px; padding: 20px; width: 100%; max-width: 340px; border: 1px solid var(--card-border); max-height: 80vh; overflow-y: auto; }
-        .target-card-title { font-size: 22px; font-weight: 800; margin-bottom: 15px; }
-        .target-list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-        .target-item { background: var(--card-bg); border-radius: 12px; padding: 10px; display: flex; flex-direction: column; align-items: center; border: 1px solid var(--card-border); cursor: pointer; }
-        .target-item img { width: 40px; height: 40px; object-fit: contain; margin-bottom: 5px; }
-        .target-item .name { font-size: 11px; font-weight: 700; text-align: center; }
-        .target-item .price { font-size: 12px; color: var(--accent-yellow); font-weight: 700; }
-        .target-item.selected { border-color: var(--accent-purple); box-shadow: 0 0 10px var(--accent-purple-glow); }
-
-        .result-modal-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.9); backdrop-filter: blur(8px); z-index: 300; display: none; flex-direction: column; align-items: center; justify-content: center; padding: 20px; }
-        .result-modal-overlay.active { display: flex; animation: fadeIn 0.3s ease; }
-        .result-card { background: var(--card-bg); border-radius: 24px; padding: 30px 20px; width: 100%; max-width: 320px; text-align: center; border: 1px solid var(--card-border); box-shadow: 0 10px 40px rgba(0,0,0,0.5); }
-        .result-img { width: 100px; height: 100px; object-fit: contain; margin-bottom: 15px; filter: drop-shadow(0 0 15px rgba(255,255,255,0.2)); }
-        .result-title { font-size: 24px; font-weight: 900; margin-bottom: 5px; }
-        .result-title.win { color: var(--accent-green); }
-        .result-title.lose { color: var(--accent-red); }
-        .result-subtitle { font-size: 14px; color: var(--text-muted); margin-bottom: 20px; }
-        .result-actions { display: flex; flex-direction: column; gap: 10px; }
-        .result-btn-sell { background: var(--accent-green); color: #000; border: none; padding: 16px; border-radius: 14px; font-weight: 800; font-size: 16px; cursor: pointer; }
-        .result-btn-upgrade { background: rgba(255,255,255,0.1); color: white; border: 1px solid var(--card-border); padding: 16px; border-radius: 14px; font-weight: 800; font-size: 16px; cursor: pointer; }
-        .result-btn-close { background: transparent; color: var(--text-muted); border: none; padding: 16px; font-weight: 700; cursor: pointer; }
-
-        .mines-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-bottom: 20px; }
-        .cell { aspect-ratio: 1; background: rgba(255,255,255,0.05); border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 22px; border: 1px solid var(--card-border); cursor: pointer; }
-        .cell.opened { background: rgba(123, 97, 255, 0.2); border-color: transparent; pointer-events: none; }
-        .cell.mine { background: rgba(255, 61, 0, 0.8); }
-        
-        .roulette-wheel-wrapper { position: relative; width: 260px; height: 260px; margin: 0 auto 30px; border-radius: 50%; background: #1c1c28; padding: 10px; box-shadow: 0 0 30px rgba(0,0,0,0.8); }
-        .wheel-pointer { position: absolute; top: -15px; left: 50%; transform: translateX(-50%); border-left: 12px solid transparent; border-right: 12px solid transparent; border-top: 24px solid var(--accent-yellow); z-index: 5; }
-        .wheel-inner { width: 100%; height: 100%; border-radius: 50%; position: relative; overflow: hidden; transition: transform 4s cubic-bezier(0.15, 0.8, 0.2, 1); }
-        .wheel-center { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 50px; height: 50px; background: var(--bg-color); border-radius: 50%; border: 4px solid #2a2a3d; z-index: 2; }
-        .bet-buttons { display: flex; gap: 10px; width: 100%; }
-        .bet-btn { flex: 1; padding: 16px 0; border-radius: 14px; border: none; font-weight: 800; color: white; cursor: pointer; font-size: 14px; }
-        .bet-btn.red { background: var(--accent-red); }
-        .bet-btn.black { background: #222; border: 1px solid #444; }
-        .bet-btn.green { background: var(--accent-green); color: #000; }
-        .action-btn { background: rgba(255,255,255,0.05); color: var(--text-muted); border: none; padding: 18px; border-radius: 16px; font-size: 16px; font-weight: 700; width: 100%; margin-top: auto; }
-        .action-btn.ready { background: var(--accent-purple); color: white; }
-
-        .promo-modal { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.85); backdrop-filter: blur(5px); z-index: 400; display: none; flex-direction: column; align-items: center; justify-content: center; padding: 20px; }
-        .promo-modal.active { display: flex; animation: fadeIn 0.2s ease; }
-        .promo-card { background: #1c1c28; border-radius: 24px; padding: 20px; width: 100%; max-width: 340px; border: 1px solid var(--card-border); }
-        .promo-card-title { font-size: 22px; font-weight: 800; margin-bottom: 15px; }
-        .promo-input-row { display: flex; gap: 10px; margin-bottom: 10px; }
-        .promo-input-row input { flex: 1; background: rgba(0,0,0,0.3); border: 1px solid var(--card-border); padding: 12px 15px; border-radius: 12px; color: white; font-size: 16px; font-weight: 700; outline: none; text-transform: uppercase; }
-        .promo-btn { background: var(--accent-yellow); color: #000; border: none; padding: 14px 20px; border-radius: 12px; font-weight: 800; font-size: 15px; cursor: pointer; }
-    </style>
-</head>
-<body>
-
-    <div id="snow-container"></div>
-    <div class="glow-orb orb-1"></div>
-    <div class="glow-orb orb-2"></div>
-
-    <div class="header">
-        <div class="header-left">
-            <div class="logo-icon">🌿</div>
-            <div class="logo-text">Aurora<br>Gift</div>
-        </div>
-        <div class="header-right">
-            <div class="balance-container">
-                <div class="balance-val" onclick="tg.showAlert('История баланса')">
-                    ⭐ <span id="user-balance">0</span> <span class="balance-arrow">▼</span>
-                </div>
-                <div class="btn-plus" onclick="tg.showAlert('Пополнение в разработке')">+</div>
-            </div>
-            <div class="icon-btn snow" onclick="toggleSnow()">❄️</div>
-            <div class="icon-btn avatar" id="header-avatar" onclick="switchTab('profile', document.querySelector('.nav-item[data-tab=profile]'))">
-                <div style="width:100%;height:100%;border-radius:50%;background:#2a2a3d;display:flex;align-items:center;justify-content:center;font-size:18px;">👤</div>
-            </div>
-        </div>
-    </div>
-
-    <div id="screen-menu" class="screen active">
-        <div class="game-list">
-            <div class="game-card-big" onclick="switchTab('upgrade', document.querySelector('.nav-item[data-tab=menu]'))">
-                <h3>Апгрейд</h3>
-                <p>Обменяй подарок на более ценный</p>
-                <img class="decor-icon rocket" src="https://cdn.iconscout.com/icon/free/png-512/free-rocket-launch-icon-svg-download-png-3014373.png?f=webp&w=256" alt="upgrade">
-            </div>
-            <div class="game-card-big" onclick="switchTab('craft', document.querySelector('.nav-item[data-tab=menu]'))">
-                <h3>Крафт</h3>
-                <p>Создай новый подарок из 3-х старых</p>
-                <img class="decor-icon" style="filter: drop-shadow(0 0 10px rgba(168, 85, 247, 0.5));" src="https://cdn.iconscout.com/icon/free/png-512/free-craft-icon-svg-download-png-3014374.png?f=webp&w=256" alt="craft">
-            </div>
-            <div class="game-card-big" onclick="openGame('mines')">
-                <h3>Сапер</h3>
-                <p>Открывай клетки и забирай звёзды</p>
-                <img class="decor-icon bomb" src="https://cdn.iconscout.com/icon/free/png-512/free-bomb-icon-svg-download-png-44532.png?f=webp&w=256" alt="mines">
-            </div>
-            <div class="game-card-big" onclick="openGame('roulette')">
-                <h3>Рулетка</h3>
-                <p>Красное, Черное или Зеро</p>
-                <img class="decor-icon" style="filter: drop-shadow(0 0 10px rgba(255, 255, 255, 0.3));" src="https://www.svgrepo.com/show/41700/casino-roulette.svg" alt="roulette">
-            </div>
-        </div>
-    </div>
-
-    <div id="screen-upgrade" class="screen">
-        <div class="upgrade-wrapper">
-            <div class="upgrade-top-section">
-                <div class="upgrade-stat">
-                    <div class="upgrade-stat-value chance" id="upgrade-chance-text">0%</div>
-                    <div class="upgrade-stat-label">шанс</div>
-                </div>
-                <div class="upgrade-circle-container">
-                    <svg class="upgrade-svg" viewBox="0 0 160 160">
-                        <circle class="upgrade-circle-bg" cx="80" cy="80" r="70"></circle>
-                        <circle class="upgrade-circle-success" id="upgrade-circle-success" cx="80" cy="80" r="70"></circle>
-                    </svg>
-                    <div class="upgrade-arrow-wrapper" id="upgrade-arrow-wrapper">
-                        <div class="upgrade-arrow"></div>
-                    </div>
-                    <div class="upgrade-center-icon" id="upgrade-center-icon">
-                        <img src="https://www.emojiall.com/images/240/telegram/2b50.gif" alt="star">
-                    </div>
-                </div>
-                <div class="upgrade-stat">
-                    <div class="upgrade-stat-value mult" id="upgrade-mult-text">x0</div>
-                    <div class="upgrade-stat-label">множитель</div>
-                </div>
-            </div>
-
-            <div class="upgrade-bet-section">
-                <div class="upgrade-bet-box" onclick="openStarsModal()">
-                    <div class="upgrade-bet-label">Ставка</div>
-                    <div class="upgrade-bet-content">
-                        <img id="bet-icon-img" src="https://www.emojiall.com/images/240/telegram/2b50.gif" alt="bet">
-                        <div class="info">
-                            <span class="name" id="bet-name">Выбрать</span>
-                            <span class="value" id="bet-value">⭐ 0</span>
-                        </div>
-                    </div>
-                </div>
-                <div class="upgrade-arrow-right">→</div>
-                <div class="upgrade-bet-box" onclick="openTargetModal()">
-                    <div class="upgrade-bet-label">Получу</div>
-                    <div class="upgrade-bet-content">
-                        <img id="target-icon-img" src="https://www.emojiall.com/images/60/telegram/1f49d.gif" alt="target">
-                        <div class="info">
-                            <span class="name" id="target-name">Выбрать</span>
-                            <span class="value" id="target-value">⭐ 0</span>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <div class="upgrade-target-selector">
-                <button class="upgrade-target-btn" onclick="openTargetModal()">Изменить цель</button>
-            </div>
-
-            <div class="upgrade-mults">
-                <button class="upgrade-mult-btn" onclick="setUpgradeTarget(1.5, this)">x1,5</button>
-                <button class="upgrade-mult-btn" onclick="setUpgradeTarget(2, this)">x2</button>
-                <button class="upgrade-mult-btn" onclick="setUpgradeTarget(3, this)">x3</button>
-                <button class="upgrade-mult-btn" onclick="setUpgradeTarget(5, this)">x5</button>
-                <button class="upgrade-mult-btn" onclick="setUpgradeTarget(10, this)">x10</button>
-            </div>
-
-            <button class="upgrade-action-btn" id="upgrade-btn" onclick="doUpgrade()" disabled>Выберите предмет и множитель</button>
-
-            <div class="inventory-title">Ваш инвентарь</div>
-            <div class="inventory-grid" id="inventory"></div>
-        </div>
-    </div>
-
-    <div id="screen-craft" class="screen">
-        <h2 style="margin: 15px 0; font-weight:900;">Крафт</h2>
-        <div class="craft-wrapper">
-            <p style="text-align:center; margin-bottom:20px; color:var(--text-muted);">Выберите 3 любых подарка из инвентаря, чтобы создать новый</p>
-            <div class="craft-slots">
-                <div class="craft-slot" id="craft-slot-0"></div>
-                <div class="craft-plus">+</div>
-                <div class="craft-slot" id="craft-slot-1"></div>
-                <div class="craft-plus">+</div>
-                <div class="craft-slot" id="craft-slot-2"></div>
-            </div>
-            <button class="craft-action-btn" id="craft-btn" onclick="doCraft()" disabled>Скрафтить</button>
-            <div class="inventory-title" style="width:100%;">Выберите предметы</div>
-            <div class="inventory-grid" id="craft-inventory"></div>
-        </div>
-    </div>
-
-    <div id="screen-profile" class="screen">
-        <div class="profile-card">
-            <div class="avatar-big" id="user-avatar">
-                <div style="width:100%;height:100%;background:#2a2a3d;display:flex;align-items:center;justify-content:center;font-size:40px;">👤</div>
-            </div>
-            <div class="profile-name" id="user-name">Загрузка...</div>
-            <div class="profile-tag" id="user-tag">@...</div>
-            
-            <div class="profile-stats-row">
-                <div class="profile-stat">
-                    <div class="profile-stat-value" id="profile-gifts-count">0</div>
-                    <div class="profile-stat-label">Подарков</div>
-                </div>
-                <div class="profile-stat">
-                    <div class="profile-stat-value" id="profile-total-value">0</div>
-                    <div class="profile-stat-label">Ценность</div>
-                </div>
-            </div>
-
-            <div class="profile-balance-label" style="font-size:12px;color:var(--text-muted);margin-bottom:5px;">БАЛАНС</div>
-            <div class="profile-balance-value"><span>⭐</span> <span id="profile-balance">0</span></div>
-            <div class="profile-actions">
-                <button class="btn-deposit" onclick="tg.showAlert('Пополнение в разработке')">Пополнить</button>
-                <button class="btn-withdraw" onclick="withdrawStars()">Вывести</button>
-                <button class="btn-promo" onclick="openPromoModal()">🎟️ Промокод</button>
-                <button class="btn-admin-panel" id="admin-btn" onclick="openAdminPanel()">⚙️ Админ-панель</button>
-            </div>
-        </div>
-
-        <div class="profile-gifts-title">🎁 Мои подарки</div>
-        <div class="profile-gifts-grid" id="profile-gifts-grid"></div>
-    </div>
-
-    <div class="bottom-nav">
-        <div class="nav-item active" data-tab="menu" onclick="switchTab('menu', this)">
-            <div class="nav-icon"><img src="https://cdn.iconscout.com/icon/free/png-512/free-house-icon-svg-download-png-1214327.png?f=webp&w=256" alt="home"></div>
-            <span>Главная</span>
-        </div>
-        <div class="nav-item" data-tab="profile" onclick="switchTab('profile', this)">
-            <div class="nav-icon"><img src="https://cdn.iconscout.com/icon/free/png-512/free-profile-icon-svg-download-png-4671400.png?f=webp&w=256" alt="profile"></div>
-            <span>Профиль</span>
-        </div>
-    </div>
-
-    <div class="stars-bet-modal" id="stars-modal" onclick="if(event.target === this) closeStarsModal()">
-        <div class="stars-card">
-            <button class="stars-close-btn" onclick="closeStarsModal()">✕</button>
-            <div class="stars-card-title">Ставка</div>
-            <div class="stars-input-row">
-                <div style="display:flex; align-items:center; gap:8px; font-weight:700;">
-                    <img src="https://www.emojiall.com/images/240/telegram/2b50.gif" style="width:24px;height:24px;"> Ставка звездами
-                </div>
-                <input type="number" id="stars-input" placeholder="0" min="15">
-            </div>
-            <div class="stars-hint">На балансе <span id="modal-balance-text">0</span> ⭐ · можно без подарков</div>
-            <div class="stars-quick-btns">
-                <button class="stars-quick-btn" onclick="addStars(100)">+100</button>
-                <button class="stars-quick-btn" onclick="addStars(500)">+500</button>
-                <button class="stars-quick-btn" onclick="addStars(1000)">+1000</button>
-                <button class="stars-quick-btn" onclick="setAllStars()">Всё</button>
-                <button class="stars-quick-btn" onclick="clearStars()">Сброс</button>
-            </div>
-            <div class="stars-modal-actions">
-                <div class="stars-text">Отметьте до 6 подарков и/или добавьте звёзды</div>
-                <button class="stars-done-btn" onclick="confirmStarsBet()">Готово</button>
-            </div>
-        </div>
-    </div>
-
-    <div class="target-modal" id="target-modal" onclick="if(event.target === this) closeTargetModal()">
-        <div class="target-card">
-            <div class="target-card-title">Выберите цель</div>
-            <div class="target-list" id="target-list"></div>
-            <button class="stars-done-btn" style="width:100%; margin-top:15px;" onclick="closeTargetModal()">Закрыть</button>
-        </div>
-    </div>
-
-    <div class="promo-modal" id="promo-modal" onclick="if(event.target === this) closePromoModal()">
-        <div class="promo-card">
-            <div class="promo-card-title">Ввести промокод</div>
-            <div class="promo-input-row">
-                <input type="text" id="promo-input" placeholder="Введите код">
-                <button class="promo-btn" onclick="applyPromo()">ОК</button>
-            </div>
-            <button class="stars-done-btn" style="width:100%; margin-top:15px; background:transparent; border:1px solid var(--card-border); color:var(--text-muted);" onclick="closePromoModal()">Закрыть</button>
-        </div>
-    </div>
-
-    <div class="result-modal-overlay" id="result-modal">
-        <div class="result-card">
-            <img id="result-img" class="result-img" src="" alt="result">
-            <div class="result-title win" id="result-title">Вы выиграли!</div>
-            <div class="result-subtitle" id="result-subtitle">Торт ⭐ 25</div>
-            <div class="result-actions">
-                <button class="result-btn-sell" id="btn-sell" onclick="sellResult()">Продать за ⭐ <span id="sell-price">0</span></button>
-                <button class="result-btn-upgrade" id="btn-upgrade" onclick="upgradeResult()">В инвентарь</button>
-                <button class="result-btn-close" onclick="closeResultModal()">Закрыть</button>
-            </div>
-        </div>
-    </div>
-
-    <div class="modal-overlay" id="game-modal">
-        <div class="modal-content">
-            <button class="close-modal" onclick="closeGame()">✕</button>
-            <div class="modal-title" id="modal-title">Игра</div>
-            
-            <div id="game-mines" style="display:none; flex:1; flex-direction:column;">
-                <div style="display:flex; justify-content:space-between; margin-bottom:20px; background:rgba(255,255,255,0.05); padding:15px; border-radius:12px;">
-                    <div>Множитель: <span id="mines-mult" style="color:var(--accent-green); font-weight:800;">x1.00</span></div>
-                    <div>Приз: <span id="mines-prize" style="color:var(--accent-yellow); font-weight:800;">0 ⭐</span></div>
-                </div>
-                <div class="mines-grid" id="mines-grid"></div>
-                <button class="action-btn ready" id="mines-cashout" style="display:none; margin-top:auto;" onclick="cashoutMines()">Забрать</button>
-            </div>
-
-            <div id="game-roulette" style="display:none; flex:1; flex-direction:column; align-items:center;">
-                <div class="roulette-wheel-wrapper">
-                    <div class="wheel-pointer"></div>
-                    <div class="wheel-inner" id="wheel"></div>
-                    <div class="wheel-center"></div>
-                </div>
-                <div style="margin-bottom:25px; font-weight:800; font-size:18px;">Ставка: 100 ⭐</div>
-                <div class="bet-buttons">
-                    <button class="bet-btn red" onclick="spinRoulette('red')">КРАСНОЕ</button>
-                    <button class="bet-btn black" onclick="spinRoulette('black')">ЧЕРНОЕ</button>
-                    <button class="bet-btn green" onclick="spinRoulette('green')">ЗЕРО</button>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <div class="modal-overlay" id="admin-modal">
-        <div class="modal-content">
-            <button class="close-modal" onclick="closeAdminPanel()">✕</button>
-            <div class="modal-title">Админ-панель</div>
-            <div style="margin-bottom:20px;">
-                <h3 style="margin-bottom:10px;">Выдать звезды</h3>
-                <div style="display:flex; gap:10px;">
-                    <input type="number" id="admin-stars-input" placeholder="Кол-во" style="flex:1; padding:12px; border-radius:12px; border:none; background:#1c1c28; color:white;">
-                    <button onclick="adminGiveStars()" style="background:var(--accent-purple); border:none; padding:0 20px; border-radius:12px; color:white; font-weight:bold; cursor:pointer;">Выдать</button>
-                </div>
-            </div>
-            <div>
-                <h3 style="margin-bottom:10px;">Выдать подарки</h3>
-                <div style="display:grid; grid-template-columns: repeat(3, 1fr); gap:10px;">
-                    <div id="admin-gifts-grid" style="display: contents;"></div>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <script>
-        // --- НАСТРОЙКИ ---
-        const ADMIN_ID = 123456789; // Ваш ID
-        const API_URL = "http://127.0.0.1:8000"; // Адрес вашего FastAPI
-
-        // --- ГЛОБАЛЬНЫЕ ПЕРЕМЕННЫЕ ---
-        let balance = 0;
-        let myInventory = [];
-        let selectedSourceItem = null;
-        let selectedSourceIndex = -1;
-        let currentTargetMult = 0;
-        let isUpgrading = false;
-        let lastWonItem = null;
-        let isActionTaken = false;
-        let customTargetGift = null;
-        let craftSelected = [];
-
-        // --- СНЕГ ---
-        let snowEnabled = true;
-        const snowContainer = document.getElementById('snow-container');
-        for (let i = 0; i < 40; i++) {
-            let flake = document.createElement('div');
-            flake.className = 'snowflake';
-            let size = Math.random() * 3 + 1;
-            flake.style.width = `${size}px`;
-            flake.style.height = `${size}px`;
-            flake.style.left = `${Math.random() * 100}%`;
-            flake.style.animationDuration = `${Math.random() * 3 + 4}s`;
-            flake.style.animationDelay = `${Math.random() * 5}s`;
-            flake.style.opacity = Math.random() * 0.5 + 0.3;
-            snowContainer.appendChild(flake);
-        }
-        function toggleSnow() {
-            snowEnabled = !snowEnabled;
-            snowContainer.style.display = snowEnabled ? 'block' : 'none';
-        }
-
-        // --- TELEGRAM ---
-        const tg = window.Telegram.WebApp;
-        tg.expand();
-        tg.headerColor = '#0b0b12';
-        tg.backgroundColor = '#0b0b12';
-
-        // --- API ЗАПРОСЫ ---
-        async function apiLoad() {
-            try {
-                const res = await fetch(`${API_URL}/api/load`, {
-                    method: 'POST',
-                    headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({ initData: tg.initData })
-                });
-                if (!res.ok) throw new Error('Load failed');
-                const data = await res.json();
-                balance = data.balance;
-                myInventory = data.inventory;
-                renderInventory();
-                renderProfileGifts();
-                renderCraftInventory();
-                updateUI();
-            } catch (e) {
-                console.error('Load error:', e);
-                // Fallback: пустой старт
-                balance = 0;
-                myInventory = [];
-                renderInventory();
-            }
-        }
-
-        async function apiSave() {
-            try {
-                await fetch(`${API_URL}/api/save`, {
-                    method: 'POST',
-                    headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({
-                        initData: tg.initData,
-                        balance: balance,
-                        inventory: myInventory
-                    })
-                });
-            } catch (e) {
-                console.error('Save error:', e);
-            }
-        }
-
-        // --- ИНИЦИАЛИЗАЦИЯ ---
-        async function initApp() {
-            if (tg.initDataUnsafe && tg.initDataUnsafe.user) {
-                const user = tg.initDataUnsafe.user;
-                document.getElementById('user-name').textContent = `${user.first_name} ${user.last_name || ''}`.trim();
-                document.getElementById('user-tag').textContent = `@${user.username || 'user'}`;
-                if (user.photo_url) {
-                    document.getElementById('header-avatar').innerHTML = `<img src="${user.photo_url}" alt="avatar">`;
-                    document.getElementById('user-avatar').innerHTML = `<img src="${user.photo_url}" alt="avatar">`;
-                }
-                if (user.id == ADMIN_ID) {
-                    document.getElementById('admin-btn').classList.add('active');
-                }
-            } else {
-                document.getElementById('user-name').textContent = "Гость";
-                document.getElementById('user-tag').textContent = "@guest";
-            }
-            await apiLoad();
-        }
-
-        function updateUI() {
-            document.getElementById('user-balance').textContent = balance;
-            document.getElementById('profile-balance').textContent = balance;
-            document.getElementById('modal-balance-text').textContent = balance;
-            updateProfileStats();
-        }
-
-        function updateProfileStats() {
-            document.getElementById('profile-gifts-count').textContent = myInventory.length;
-            let totalValue = 0;
-            myInventory.forEach(item => totalValue += item.value);
-            document.getElementById('profile-total-value').textContent = `⭐ ${totalValue}`;
-        }
-
-        function changeBalance(amount) {
-            if (amount < 0 && balance < Math.abs(amount)) return false;
-            balance += amount;
-            updateUI();
-            apiSave();
-            return true;
-        }
-
-        function saveInventory() {
-            renderInventory();
-            renderProfileGifts();
-            renderCraftInventory();
-            updateProfileStats();
-            apiSave();
-        }
-
-        function switchTab(tabId, navElement) {
-            document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
-            document.getElementById('screen-' + tabId).classList.add('active');
-            if(tabId === 'profile' || tabId === 'menu') {
-                document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
-                if(navElement) navElement.classList.add('active');
-            }
-        }
-
-        // --- БАЗА ПОДАРКОВ ---
-        const GIFT_TYPES = [
-            { id: 'heart', name: 'Сердце', value: 15, img: 'https://www.emojiall.com/images/60/telegram/1f49d.gif' },
-            { id: 'cake', name: 'Торт', value: 25, img: 'https://www.emojiall.com/images/60/telegram/1f382.gif' },
-            { id: 'bouquet', name: 'Букет', value: 50, img: 'https://www.emojiall.com/images/60/telegram/1f490.gif' },
-            { id: 'rocket', name: 'Ракета', value: 75, img: 'https://www.emojiall.com/images/60/telegram/1f680.gif' },
-            { id: 'freshsocks', name: 'Fresh Socks', value: 100, img: 'https://tiger-stars.com/img/collections/freshsocks-256.webp' },
-            { id: 'icecream', name: 'Мороженое', value: 100, img: 'https://tiger-stars.com/img/collections/icecream-256.webp' },
-            { id: 'diamond', name: 'Алмаз', value: 100, img: 'https://www.emojiall.com/images/60/telegram/1f48e.gif' },
-            { id: 'trophy', name: 'Кубок', value: 100, img: 'https://www.emojiall.com/images/240/telegram/1f3c6.gif' },
-            { id: 'snoopcigar', name: 'Snoop Cigar', value: 200, img: 'https://tiger-stars.com/img/collections/snoopcigar-256.webp' },
-            { id: 'champagne', name: 'Шампанское', value: 200, img: 'https://www.emojiall.com/images/60/telegram/1f37e.gif' },
-            { id: 'lunarsnake', name: 'Lunar Snake', value: 250, img: 'https://tiger-stars.com/img/collections/lunarsnake-256.webp' },
-            { id: 'astralshard', name: 'Astral Shard', value: 500, img: 'https://tiger-stars.com/img/collections/astralshard-256.webp' },
-            { id: 'lootbag', name: 'LootBag', value: 2500, img: 'https://tiger-stars.com/img/collections/lootbag-256.webp' },
-            { id: 'rarebird', name: 'RareBird', value: 5000, img: 'https://tiger-stars.com/img/collections/rarebird-256.webp' },
-            { id: 'westsidesign', name: 'Westside Sign', value: 10000, img: 'https://tiger-stars.com/img/collections/westsidesign-256.webp' },
-            { id: 'plushpepe', name: 'PlushPepe', value: 25000, img: 'https://tiger-stars.com/img/collections/plushpepe-256.webp' }
-        ];
-
-        // --- ИНВЕНТАРЬ ---
-        function renderInventory() {
-            const container = document.getElementById('inventory');
-            container.innerHTML = '';
-            
-            const starsSlot = document.createElement('div');
-            starsSlot.className = 'inv-card stars-slot';
-            starsSlot.innerHTML = `
-                <img src="https://www.emojiall.com/images/240/telegram/2b50.gif" alt="stars">
-                <div class="inv-price">⭐ <span>Звезды</span></div>
-            `;
-            starsSlot.onclick = () => openStarsModal();
-            container.appendChild(starsSlot);
-
-            myInventory.forEach((item, index) => {
-                const el = document.createElement('div');
-                el.className = 'inv-card';
-                if (selectedSourceItem && selectedSourceItem.invId === item.invId) {
-                    el.classList.add('selected');
-                }
-                el.innerHTML = `
-                    <img src="${item.img}" alt="${item.name}">
-                    <div class="inv-price">⭐ <span>${item.value}</span></div>
-                `;
-                el.onclick = () => selectSourceItem(item, el, index);
-                container.appendChild(el);
-            });
-        }
-
-        function renderProfileGifts() {
-            const container = document.getElementById('profile-gifts-grid');
-            container.innerHTML = '';
-            if(myInventory.length === 0) {
-                container.innerHTML = '<div class="inv-empty" style="grid-column: span 3;">У вас пока нет подарков</div>';
-                return;
-            }
-            myInventory.forEach((item, index) => {
-                const el = document.createElement('div');
-                el.className = 'gift-item-card';
-                el.innerHTML = `
-                    <img src="${item.img}" alt="${item.name}">
-                    <div style="font-size:11px; font-weight:700;">${item.name}</div>
-                    <button class="gift-item-btn" onclick="sellFromProfile(${index})">⭐${item.value}</button>
-                `;
-                container.appendChild(el);
-            });
-        }
-
-        function sellFromProfile(index) {
-            const item = myInventory[index];
-            changeBalance(item.value);
-            myInventory.splice(index, 1);
-            saveInventory();
-            tg.showAlert(`✅ Вы продали ${item.name} за ⭐${item.value}!`);
-        }
-
-        // --- ПРОМОКОДЫ ---
-        function openPromoModal() {
-            document.getElementById('promo-input').value = '';
-            document.getElementById('promo-modal').classList.add('active');
-        }
-        function closePromoModal() {
-            document.getElementById('promo-modal').classList.remove('active');
-        }
-
-        async function applyPromo() {
-            const code = document.getElementById('promo-input').value.trim().toUpperCase();
-            if (!code) return tg.showAlert('Введите код');
-            
-            try {
-                const res = await fetch(`${API_URL}/api/promo/apply?code=${encodeURIComponent(code)}`, {
-                    method: 'POST',
-                    headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({ initData: tg.initData })
-                });
-                const data = await res.json();
-                if (!res.ok) {
-                    tg.showAlert(data.detail || 'Ошибка промокода');
-                    return;
-                }
-                balance = data.balance;
-                myInventory = data.inventory;
-                saveInventory();
-                updateUI();
-                closePromoModal();
-                tg.showAlert('🎉 Промокод активирован!');
-            } catch (e) {
-                tg.showAlert('Ошибка сети');
-            }
-        }
-
-        // --- МОДАЛКА СТАВКИ ---
-        function openStarsModal() {
-            document.getElementById('stars-input').value = '';
-            updateUI();
-            document.getElementById('stars-modal').classList.add('active');
-        }
-        function closeStarsModal() {
-            document.getElementById('stars-modal').classList.remove('active');
-        }
-        function addStars(amount) {
-            const input = document.getElementById('stars-input');
-            let current = parseInt(input.value) || 0;
-            input.value = current + amount;
-        }
-        function setAllStars() {
-            document.getElementById('stars-input').value = balance;
-        }
-        function clearStars() {
-            document.getElementById('stars-input').value = '';
-        }
-        function confirmStarsBet() {
-            const input = document.getElementById('stars-input');
-            const num = parseInt(input.value);
-            if (isNaN(num) || num < 15) return tg.showAlert('Минимальная ставка — 15 звезд');
-            if (balance < num) return tg.showAlert('Недостаточно звезд на балансе!');
-            selectedSourceItem = { id: 'stars_bet', name: 'Звезды', value: num, img: 'https://www.emojiall.com/images/240/telegram/2b50.gif', invId: 'stars' };
-            selectedSourceIndex = -1;
-            document.getElementById('bet-icon-img').src = selectedSourceItem.img;
-            document.getElementById('bet-name').textContent = selectedSourceItem.name;
-            document.getElementById('bet-value').textContent = `⭐ ${selectedSourceItem.value}`;
-            document.querySelectorAll('.inv-card').forEach(i => i.classList.remove('selected'));
-            document.getElementById('upgrade-center-icon').innerHTML = `<img src="${selectedSourceItem.img}">`;
-            updateUpgradeState();
-            closeStarsModal();
-        }
-
-        // --- МОДАЛКА ЦЕЛИ ---
-        function openTargetModal() {
-            const list = document.getElementById('target-list');
-            list.innerHTML = '';
-            GIFT_TYPES.forEach(gift => {
-                const el = document.createElement('div');
-                el.className = 'target-item';
-                if (customTargetGift && customTargetGift.id === gift.id) el.classList.add('selected');
-                el.innerHTML = `
-                    <img src="${gift.img}" alt="${gift.name}">
-                    <div class="name">${gift.name}</div>
-                    <div class="price">⭐ ${gift.value}</div>
-                `;
-                el.onclick = () => {
-                    customTargetGift = gift;
-                    updateUpgradeState();
-                    closeTargetModal();
-                };
-                list.appendChild(el);
-            });
-            document.getElementById('target-modal').classList.add('active');
-        }
-        function closeTargetModal() {
-            document.getElementById('target-modal').classList.remove('active');
-        }
-
-        // --- АПГРЕЙД ---
-        function selectSourceItem(item, el, index) {
-            if(isUpgrading) return;
-            document.querySelectorAll('.inv-card').forEach(i => i.classList.remove('selected'));
-            el.classList.add('selected');
-            selectedSourceItem = item;
-            selectedSourceIndex = index;
-            document.getElementById('bet-icon-img').src = item.img;
-            document.getElementById('bet-name').textContent = item.name;
-            document.getElementById('bet-value').textContent = `⭐ ${item.value}`;
-            document.getElementById('upgrade-center-icon').innerHTML = `<img src="${item.img}">`;
-            updateUpgradeState();
-        }
-
-        function setUpgradeTarget(mult, btn) {
-            if(isUpgrading) return;
-            document.querySelectorAll('.upgrade-mult-btn').forEach(b => b.classList.remove('active'));
-            btn.classList.add('active');
-            currentTargetMult = mult;
-            updateUpgradeState();
-        }
-
-        function updateUpgradeState() {
-            const chanceText = document.getElementById('upgrade-chance-text');
-            const multText = document.getElementById('upgrade-mult-text');
-            const btn = document.getElementById('upgrade-btn');
-            const successCircle = document.getElementById('upgrade-circle-success');
-            if (!selectedSourceItem || currentTargetMult === 0) {
-                chanceText.textContent = '0%';
-                multText.textContent = 'x0';
-                btn.textContent = 'Выберите предмет и множитель';
-                btn.disabled = true;
-                successCircle.style.strokeDasharray = '0 440';
-                return;
-            }
-            let targetValue = selectedSourceItem.value * currentTargetMult;
-            let targetGift;
-            if (customTargetGift) {
-                targetGift = customTargetGift;
-            } else {
-                const sortedGifts = [...GIFT_TYPES].sort((a, b) => a.value - b.value);
-                targetGift = sortedGifts.find(g => g.value >= targetValue);
-                if (!targetGift) targetGift = sortedGifts[sortedGifts.length - 1];
-            }
-            let baseChance = (selectedSourceItem.value / targetGift.value) * 100;
-            let chance = Math.round(baseChance + 10);
-            if (chance > 90) chance = 90;
-            if (chance < 5) chance = 5;
-            chanceText.textContent = chance + '%';
-            multText.textContent = 'x' + currentTargetMult;
-            const successLength = 440 * (chance / 100);
-            successCircle.style.strokeDasharray = `${successLength} ${440 - successLength}`;
-            document.getElementById('target-icon-img').src = targetGift.img;
-            document.getElementById('target-name').textContent = targetGift.name;
-            document.getElementById('target-value').textContent = `⭐ ${targetGift.value}`;
-            btn.textContent = `Апгрейд за ⭐ ${selectedSourceItem.value}`;
-            btn.disabled = false;
-        }
-
-        function doUpgrade() {
-            if (!selectedSourceItem || currentTargetMult === 0 || isUpgrading) return;
-            isUpgrading = true;
-            const btn = document.getElementById('upgrade-btn');
-            const arrowWrapper = document.getElementById('upgrade-arrow-wrapper');
-            btn.disabled = true;
-            btn.textContent = 'Крутим...';
-            const chanceText = document.getElementById('upgrade-chance-text').textContent;
-            const chance = parseInt(chanceText);
-            const successAngle = 360 * (chance / 100);
-            const win = Math.random() * 100 < chance;
-            let stopAngle = 0;
-            if (win) {
-                stopAngle = Math.random() * (successAngle - 5);
-            } else {
-                stopAngle = successAngle + Math.random() * (360 - successAngle - 5);
-            }
-            const totalRotation = 360 * 5 + stopAngle;
-            arrowWrapper.style.transition = 'none';
-            arrowWrapper.style.transform = 'rotate(0deg)';
-            void arrowWrapper.offsetWidth;
-            arrowWrapper.style.transition = 'transform 4s cubic-bezier(0.15, 0.8, 0.2, 1)';
-            arrowWrapper.style.transform = `rotate(${totalRotation}deg)`;
-            setTimeout(() => {
-                try {
-                    const isWinZone = (stopAngle <= successAngle);
-                    if (isWinZone) {
-                        let targetValue = selectedSourceItem.value * currentTargetMult;
-                        let targetGift;
-                        if (customTargetGift) {
-                            targetGift = customTargetGift;
-                        } else {
-                            const sortedGifts = [...GIFT_TYPES].sort((a, b) => a.value - b.value);
-                            targetGift = sortedGifts.find(g => g.value >= targetValue);
-                            if (!targetGift) targetGift = sortedGifts[sortedGifts.length - 1];
-                        }
-                        lastWonItem = targetGift;
-                        if (selectedSourceIndex !== -1) {
-                            myInventory.splice(selectedSourceIndex, 1);
-                            saveInventory();
-                        } else {
-                            changeBalance(-selectedSourceItem.value);
-                        }
-                        showResultModal(true, targetGift);
-                    } else {
-                        if (selectedSourceIndex !== -1) {
-                            myInventory.splice(selectedSourceIndex, 1);
-                            saveInventory();
-                        } else {
-                            changeBalance(-selectedSourceItem.value);
-                        }
-                        showResultModal(false, selectedSourceItem);
-                    }
-                } catch (e) {
-                    console.error(e);
-                    isUpgrading = false;
-                    btn.disabled = false;
-                    btn.textContent = 'Ошибка, попробуйте еще раз';
-                }
-            }, 4100);
-        }
-
-        function showResultModal(isWin, item) {
-            const modal = document.getElementById('result-modal');
-            const title = document.getElementById('result-title');
-            const subtitle = document.getElementById('result-subtitle');
-            const img = document.getElementById('result-img');
-            const sellPrice = document.getElementById('sell-price');
-            const btnUpgrade = document.getElementById('btn-upgrade');
-            const btnSell = document.getElementById('btn-sell');
-            img.src = item.img;
-            if (isWin) {
-                title.textContent = 'Вы выиграли!';
-                title.className = 'result-title win';
-                subtitle.textContent = `${item.name} ⭐ ${item.value}`;
-                sellPrice.textContent = item.value;
-                btnUpgrade.style.display = 'block';
-                btnSell.style.display = 'block';
-            } else {
-                title.textContent = 'Неудача';
-                title.className = 'result-title lose';
-                subtitle.textContent = 'Предмет сгорел';
-                btnUpgrade.style.display = 'none';
-                btnSell.style.display = 'none';
-            }
-            isActionTaken = false;
-            modal.classList.add('active');
-        }
-
-        function sellResult() {
-            if (isActionTaken || !lastWonItem) return;
-            isActionTaken = true;
-            changeBalance(lastWonItem.value);
-            tg.showAlert(`✅ Вы продали ${lastWonItem.name} за ⭐ ${lastWonItem.value}!`);
-            lastWonItem = null;
-            closeResultModal();
-        }
-
-        function upgradeResult() {
-            if (isActionTaken || !lastWonItem) return;
-            isActionTaken = true;
-            myInventory.push({ ...lastWonItem, invId: Date.now() });
-            saveInventory();
-            tg.showAlert(`🎁 ${lastWonItem.name} добавлен в инвентарь!`);
-            lastWonItem = null;
-            closeResultModal();
-        }
-
-        function closeResultModal() {
-            if (lastWonItem && !isActionTaken) {
-                myInventory.push({ ...lastWonItem, invId: Date.now() });
-                saveInventory();
-                lastWonItem = null;
-            }
-            document.getElementById('result-modal').classList.remove('active');
-            isUpgrading = false;
-            const successCircle = document.getElementById('upgrade-circle-success');
-            successCircle.style.strokeDasharray = '0 440';
-            const arrowWrapper = document.getElementById('upgrade-arrow-wrapper');
-            arrowWrapper.style.transition = 'none';
-            arrowWrapper.style.transform = 'rotate(0deg)';
-            selectedSourceItem = null;
-            selectedSourceIndex = -1;
-            currentTargetMult = 0;
-            customTargetGift = null;
-            document.querySelectorAll('.inv-card').forEach(i => i.classList.remove('selected'));
-            document.querySelectorAll('.upgrade-mult-btn').forEach(b => b.classList.remove('active'));
-            document.getElementById('bet-icon-img').src = 'https://www.emojiall.com/images/240/telegram/2b50.gif';
-            document.getElementById('bet-name').textContent = 'Выбрать';
-            document.getElementById('bet-value').textContent = '⭐ 0';
-            document.getElementById('target-icon-img').src = GIFT_TYPES[0].img;
-            document.getElementById('target-name').textContent = 'Выбрать';
-            document.getElementById('target-value').textContent = '⭐ 0';
-            document.getElementById('upgrade-center-icon').innerHTML = `<img src="https://www.emojiall.com/images/240/telegram/2b50.gif" alt="star">`;
-            updateUpgradeState();
-        }
-
-        // --- КРАФТ ---
-        function renderCraftInventory() {
-            const container = document.getElementById('craft-inventory');
-            container.innerHTML = '';
-            if(myInventory.length === 0) {
-                container.innerHTML = '<div class="inv-empty">Инвентарь пуст</div>';
-                return;
-            }
-            myInventory.forEach((item, index) => {
-                const el = document.createElement('div');
-                el.className = 'inv-card';
-                if(craftSelected.includes(index)) el.classList.add('selected');
-                el.innerHTML = `
-                    <img src="${item.img}" alt="${item.name}">
-                    <div class="inv-price">⭐ <span>${item.value}</span></div>
-                `;
-                el.onclick = () => toggleCraftSelection(index, el);
-                container.appendChild(el);
-            });
-        }
-
-        function toggleCraftSelection(index, el) {
-            const pos = craftSelected.indexOf(index);
-            if (pos !== -1) {
-                craftSelected.splice(pos, 1);
-                el.classList.remove('selected');
-            } else {
-                if (craftSelected.length < 3) {
-                    craftSelected.push(index);
-                    el.classList.add('selected');
-                } else {
-                    tg.showAlert('Можно выбрать максимум 3 предмета!');
-                }
-            }
-            updateCraftSlots();
-        }
-
-        function updateCraftSlots() {
-            for (let i = 0; i < 3; i++) {
-                const slot = document.getElementById(`craft-slot-${i}`);
-                slot.innerHTML = '';
-                slot.classList.remove('filled');
-            }
-            craftSelected.forEach((invIndex, slotIndex) => {
-                const item = myInventory[invIndex];
-                const slot = document.getElementById(`craft-slot-${slotIndex}`);
-                slot.innerHTML = `<img src="${item.img}" alt="${item.name}">`;
-                slot.classList.add('filled');
-            });
-            const btn = document.getElementById('craft-btn');
-            if (craftSelected.length === 3) {
-                btn.disabled = false;
-            } else {
-                btn.disabled = true;
-            }
-        }
-
-        function doCraft() {
-            if (craftSelected.length !== 3) return;
-            let totalValue = 0;
-            craftSelected.forEach(index => {
-                totalValue += myInventory[index].value;
-            });
-            const sortedIndices = [...craftSelected].sort((a, b) => b - a);
-            sortedIndices.forEach(index => {
-                myInventory.splice(index, 1);
-            });
-            let resultGift;
-            const isLucky = Math.random() < 0.5;
-            if (isLucky) {
-                const betterGifts = GIFT_TYPES.filter(g => g.value > totalValue);
-                if (betterGifts.length > 0) {
-                    resultGift = betterGifts[Math.floor(Math.random() * Math.min(betterGifts.length, 3))];
-                } else {
-                    resultGift = GIFT_TYPES[Math.floor(Math.random() * GIFT_TYPES.length)];
-                }
-            } else {
-                const worseGifts = GIFT_TYPES.filter(g => g.value < totalValue);
-                if (worseGifts.length > 0) {
-                    resultGift = worseGifts[Math.floor(Math.random() * worseGifts.length)];
-                } else {
-                    resultGift = GIFT_TYPES[Math.floor(Math.random() * GIFT_TYPES.length)];
-                }
-            }
-            myInventory.push({ ...resultGift, invId: Date.now() });
-            craftSelected = [];
-            saveInventory();
-            updateCraftSlots();
-            lastWonItem = resultGift;
-            showResultModal(true, resultGift);
-        }
-
-        // --- АДМИН ПАНЕЛЬ (локальная, для теста) ---
-        function openAdminPanel() {
-            const grid = document.getElementById('admin-gifts-grid');
-            grid.innerHTML = '';
-            GIFT_TYPES.forEach(gift => {
-                const btn = document.createElement('button');
-                btn.style.cssText = 'background:var(--card-bg); border:1px solid var(--card-border); padding:10px; border-radius:12px; display:flex; flex-direction:column; align-items:center; cursor:pointer; color:white;';
-                btn.innerHTML = `<img src="${gift.img}" style="width:30px;height:30px;margin-bottom:5px;"><span style="font-size:10px;">+${gift.value}⭐</span>`;
-                btn.onclick = () => adminGiveGift(gift);
-                grid.appendChild(btn);
-            });
-            document.getElementById('admin-modal').classList.add('active');
-        }
-        function closeAdminPanel() {
-            document.getElementById('admin-modal').classList.remove('active');
-        }
-        function adminGiveStars() {
-            const amount = parseInt(document.getElementById('admin-stars-input').value);
-            if (amount > 0) {
-                changeBalance(amount);
-                tg.showAlert(`✅ Выдано ${amount} ⭐`);
-            }
-        }
-        function adminGiveGift(gift) {
-            myInventory.push({ ...gift, invId: Date.now() + Math.random() });
-            saveInventory();
-            tg.showAlert(`🎁 Выдан ${gift.name}!`);
-        }
-
-        // --- ИГРЫ ---
-        function openGame(gameId) {
-            document.getElementById('game-modal').classList.add('active');
-            document.getElementById('game-mines').style.display = 'none';
-            document.getElementById('game-roulette').style.display = 'none';
-            if(gameId === 'mines') {
-                document.getElementById('modal-title').textContent = 'Сапер';
-                document.getElementById('game-mines').style.display = 'flex';
-                resetMines();
-            } else if(gameId === 'roulette') {
-                document.getElementById('modal-title').textContent = 'Рулетка';
-                document.getElementById('game-roulette').style.display = 'flex';
-            }
-        }
-        function closeGame() { document.getElementById('game-modal').classList.remove('active'); }
-
-        // Сапер
-        let minesCount = 3, minePositions = [], openedCells = 0, currentMult = 1.0, isGameOver = false, baseBet = 100;
-        function resetMines() {
-            minePositions = [];
-            openedCells = 0;
-            currentMult = 1.0;
-            isGameOver = false;
-            document.getElementById('mines-cashout').style.display = 'none';
-            document.getElementById('mines-mult').textContent = 'x1.00';
-            document.getElementById('mines-prize').textContent = '0 ⭐';
-            const grid = document.getElementById('mines-grid');
-            grid.innerHTML = '';
-            while(minePositions.length < minesCount) {
-                let pos = Math.floor(Math.random() * 25);
-                if(!minePositions.includes(pos)) minePositions.push(pos);
-            }
-            for(let i = 0; i < 25; i++) {
-                const cell = document.createElement('div');
-                cell.className = 'cell';
-                cell.dataset.index = i;
-                cell.onclick = () => openCell(cell, i);
-                grid.appendChild(cell);
-            }
-        }
-        function openCell(cell, index) {
-            if (isGameOver || cell.classList.contains('opened')) return;
-            if (openedCells === 0 && !changeBalance(-baseBet)) return tg.showAlert('Недостаточно средств!');
-            cell.classList.add('opened');
-            if (minePositions.includes(index)) {
-                cell.classList.add('mine');
-                cell.textContent = '💥';
-                isGameOver = true;
-                revealAllMines();
-                tg.showAlert('💥 Вы подорвались!');
-                document.getElementById('mines-cashout').style.display = 'none';
-                setTimeout(resetMines, 2000);
-            } else {
-                cell.textContent = '💎';
-                openedCells++;
-                let factor = 1 + (minesCount * 0.15);
-                currentMult = (currentMult * factor).toFixed(2);
-                let prize = Math.floor(baseBet * currentMult);
-                document.getElementById('mines-mult').textContent = 'x' + currentMult;
-                document.getElementById('mines-prize').textContent = prize + ' ⭐';
-                const cashoutBtn = document.getElementById('mines-cashout');
-                cashoutBtn.style.display = 'block';
-                cashoutBtn.textContent = 'Забрать ' + prize + ' ⭐';
-            }
-        }
-        function revealAllMines() {
-            document.querySelectorAll('.cell').forEach((cell, i) => {
-                if (minePositions.includes(i)) {
-                    cell.classList.add('mine');
-                    cell.textContent = '💣';
-                }
-            });
-        }
-        function cashoutMines() {
-            if (!isGameOver && openedCells > 0) {
-                const prize = Math.floor(baseBet * currentMult);
-                changeBalance(prize);
-                tg.showAlert('✅ Вы забрали ' + prize + ' ⭐');
-                resetMines();
-            }
-        }
-
-        // Рулетка
-        function initWheel() {
-            const wheel = document.getElementById('wheel');
-            wheel.style.background = `conic-gradient(
-                var(--accent-red) 0deg 51.4deg, 
-                #111 51.4deg 102.8deg, 
-                var(--accent-red) 102.8deg 154.2deg, 
-                #111 154.2deg 205.6deg, 
-                var(--accent-red) 205.6deg 257deg, 
-                #111 257deg 308.4deg, 
-                var(--accent-green) 308.4deg 360deg
-            )`;
-        }
-        let isSpinning = false, currentRotation = 0;
-        function spinRoulette(color) {
-            if (isSpinning) return;
-            if (!changeBalance(-100)) return tg.showAlert('Недостаточно средств!');
-            isSpinning = true;
-            const wheel = document.getElementById('wheel');
-            const random = Math.random() * 100;
-            let winColor = 'red';
-            if (random > 48 && random <= 96) winColor = 'black';
-            else if (random > 96) winColor = 'green';
-            let targetAngle = 0;
-            if (winColor === 'red') {
-                const centers = [25.7, 128.5, 231.3];
-                targetAngle = centers[Math.floor(Math.random() * centers.length)];
-            } else if (winColor === 'black') {
-                const centers = [77.1, 179.9, 282.7];
-                targetAngle = centers[Math.floor(Math.random() * centers.length)];
-            } else {
-                targetAngle = 334.2;
-            }
-            let spinAngle = 360 * 5 + (360 - targetAngle);
-            currentRotation += spinAngle;
-            wheel.style.transform = `rotate(${currentRotation}deg)`;
-            setTimeout(() => {
-                isSpinning = false;
-                if (color === winColor) {
-                    if (winColor === 'green') {
-                        changeBalance(1400);
-                        tg.showAlert('🟢 ЗЕРО! Вы выиграли 1400 ⭐!');
-                    } else {
-                        changeBalance(200);
-                        tg.showAlert('✅ Вы выиграли 200 ⭐!');
-                    }
-                } else {
-                    tg.showAlert('❌ Вы проиграли.');
-                }
-                if (currentRotation > 3600) {
-                    currentRotation = currentRotation % 360;
-                    wheel.style.transition = 'none';
-                    wheel.style.transform = `rotate(${currentRotation}deg)`;
-                    setTimeout(() => wheel.style.transition = 'transform 4s cubic-bezier(0.15, 0.8, 0.2, 1)', 50);
-                }
-            }, 4100);
-        }
-
-        function withdrawStars() {
-            if (balance < 100) return tg.showAlert('Минимум 100 ⭐ для вывода');
-            const data = { action: 'withdraw', amount: balance };
-            tg.sendData(JSON.stringify(data));
-            tg.showAlert(`Заявка на вывод ${balance} ⭐ отправлена!`);
-            balance = 0;
-            updateUI();
-            apiSave();
-        }
-
-        // Запуск
-        initApp();
-        initWheel();
-    </script>
-</body>
-</html>
+
+# ---------- Утилиты ----------
+def find_java_for_version(mc_version):
+    if mc_version in _JAVA_PATH_CACHE:
+        return _JAVA_PATH_CACHE[mc_version]
+    clean = mc_version.replace("fabric-loader-", "") if mc_version.startswith("fabric-loader-") else mc_version
+    if "-" in clean:
+        clean = clean.split("-")[-1]
+    try:
+        parts = clean.split('.')
+        minor = int(parts[1]) if len(parts) >= 2 else 17
+        patch = int(parts[2]) if len(parts) >= 3 else 0
+        if minor >= 21 or (minor == 20 and patch >= 5):
+            req = 21
+        elif minor >= 17:
+            req = 17
+        else:
+            req = 8
+    except Exception:
+        req = 17
+    patterns = [
+        rf"C:\Program Files\Eclipse Adoptium\jdk-{req}*\bin\java.exe",
+        rf"C:\Program Files\Eclipse Adoptium\jre-{req}*\bin\java.exe",
+        rf"C:\Program Files\Java\jdk-{req}*\bin\java.exe",
+        rf"C:\Program Files\Java\jre-{req}*\bin\java.exe",
+        rf"C:\Program Files\Zulu\zulu-{req}\bin\java.exe",
+        f"/usr/lib/jvm/java-{req}-openjdk/bin/java",
+    ]
+    result = None
+    for p in patterns:
+        m = glob.glob(p)
+        if m:
+            result = m[0]
+            break
+    if result is None:
+        result = shutil.which("java") or "java"
+    _JAVA_PATH_CACHE[mc_version] = result
+    return result
+
+
+def get_java_bitness(java_path):
+    if not java_path:
+        return 64
+    if java_path in _JAVA_BITS_CACHE:
+        return _JAVA_BITS_CACHE[java_path]
+    try:
+        creationflags = 0
+        if os.name == "nt":
+            creationflags = subprocess.CREATE_NO_WINDOW
+        out = subprocess.run(
+            [java_path, "-XshowSettings:properties", "-version"],
+            capture_output=True, text=True, timeout=5,
+            creationflags=creationflags
+        )
+        text = (out.stderr or "") + (out.stdout or "")
+        if "sun.arch.data.model = 64" in text:
+            _JAVA_BITS_CACHE[java_path] = 64
+            return 64
+        if "sun.arch.data.model = 32" in text:
+            _JAVA_BITS_CACHE[java_path] = 32
+            return 32
+    except Exception:
+        pass
+    _JAVA_BITS_CACHE[java_path] = 64
+    return 64
+
+
+def get_max_ram_for_java(java_path):
+    bits = get_java_bitness(java_path)
+    if bits == 32:
+        return RAM_MAX_MB_32
+    try:
+        vm = psutil.virtual_memory()
+        total_mb = int(vm.total / (1024 * 1024))
+        avail_mb = int(vm.available / (1024 * 1024))
+        by_total = int(total_mb * 0.5)
+        by_avail = int(avail_mb * 0.6)
+        by_safe = max(RAM_MIN_MB, avail_mb - RAM_SYSTEM_RESERVE_MB)
+        soft_limit = min(by_total, by_avail, by_safe)
+        return max(RAM_MIN_MB, min(RAM_MAX_MB_64, soft_limit))
+    except Exception:
+        return RAM_MAX_MB_64
+
+
+def fetch_avatar(username, size=48):
+    if not username:
+        return None
+    safe = "".join(c for c in username if c.isalnum() or c in "_-")[:32]
+    path = os.path.join(AVATAR_DIR, f"{safe}_{size}.png")
+    if os.path.exists(path):
+        try:
+            return Image.open(path)
+        except Exception:
+            pass
+    try:
+        url = f"https://mc-heads.net/avatar/{username}/{size}"
+        urllib.request.urlretrieve(url, path)
+        return Image.open(path)
+    except Exception:
+        return None
+
+
+# ---------- Установка версий и модов ----------
+class Installer:
+    @staticmethod
+    def versions_dir(mc_dir):
+        return os.path.join(mc_dir, "versions")
+
+    @staticmethod
+    def create_structure(mc_dir, version_id):
+        v_dir = os.path.join(Installer.versions_dir(mc_dir), version_id)
+        for d in ["config", "defaultconfigs", "logs", "mods", "natives", "resourcepacks",
+                  "saves", "screenshots", "server-resource-packs", "shaderpacks"]:
+            os.makedirs(os.path.join(v_dir, d), exist_ok=True)
+        for fname in ["options.txt", "optionsof.txt", "optionsshaders.txt",
+                      "TLauncherAdditional.json", "usercache.json", "usernamecache.json"]:
+            fpath = os.path.join(v_dir, fname)
+            if not os.path.exists(fpath):
+                with open(fpath, "w", encoding="utf-8") as f:
+                    f.write("{}" if fname.endswith(".json") else "")
+
+    @staticmethod
+    def find_fabric_dir(mc_dir, mc_version):
+        existing = glob.glob(os.path.join(Installer.versions_dir(mc_dir),
+                                          f"fabric-loader-*-{mc_version}"))
+        return os.path.basename(existing[0]) if existing else None
+
+    @staticmethod
+    def game_dir_for_version(mc_dir, fabric_dir_name):
+        return os.path.join(Installer.versions_dir(mc_dir), fabric_dir_name)
+
+    @staticmethod
+    def _valid_jar(path):
+        try:
+            if not os.path.exists(path):
+                return False
+            size = os.path.getsize(path)
+            if size < MOD_MIN_SIZE:
+                return False
+            with open(path, "rb") as f:
+                head = f.read(4)
+            return head[:2] == b"PK"
+        except Exception:
+            return False
+
+    @staticmethod
+    def copy_mods_bundle(mc_version, game_dir):
+        if mc_version != MOD_TARGET_VERSION:
+            return
+        mods_dir = os.path.join(game_dir, "mods")
+        os.makedirs(mods_dir, exist_ok=True)
+        src_dir = MOD_SOURCE_DIR
+        if not os.path.isdir(src_dir):
+            return
+        for old_f in os.listdir(mods_dir):
+            if old_f.lower().endswith(".jar") and "Geass" not in old_f:
+                try:
+                    os.remove(os.path.join(mods_dir, old_f))
+                except Exception:
+                    pass
+        candidates = []
+        for fname in os.listdir(src_dir):
+            if not fname.lower().endswith(".jar"):
+                continue
+            if "1.21.4" not in fname and "mc1.21.4" not in fname and "Geass" not in fname:
+                continue
+            candidates.append(fname)
+        for fname in candidates:
+            src = os.path.join(src_dir, fname)
+            if not Installer._valid_jar(src):
+                continue
+            dst = os.path.join(mods_dir, fname)
+            try:
+                need_copy = True
+                if os.path.exists(dst):
+                    if (os.path.getmtime(src) <= os.path.getmtime(dst)
+                            and os.path.getsize(src) == os.path.getsize(dst)):
+                        need_copy = False
+                if need_copy:
+                    shutil.copy2(src, dst)
+            except Exception:
+                pass
+
+    @staticmethod
+    def install_fabric_version(mc_version, mc_dir, progress_cb=None):
+        fabric_name = Installer.find_fabric_dir(mc_dir, mc_version)
+        if fabric_name:
+            game_dir = Installer.game_dir_for_version(mc_dir, fabric_name)
+            Installer.create_structure(mc_dir, fabric_name)
+            Installer.copy_mods_bundle(mc_version, game_dir)
+            return fabric_name, game_dir
+
+        if progress_cb:
+            progress_cb("vanilla_start", 0)
+
+        try:
+            minecraft_launcher_lib.install.install_minecraft_version(mc_version, mc_dir)
+        except Exception as e:
+            print(f"[VANILLA] Ошибка {mc_version}: {e}")
+            return None, None
+
+        if progress_cb:
+            progress_cb("fabric_start", 0)
+
+        override = FABRIC_LOADER_OVERRIDE.get(mc_version)
+        try:
+            if override:
+                minecraft_launcher_lib.fabric.install_fabric(
+                    mc_version, mc_dir, loader_version=override)
+            else:
+                minecraft_launcher_lib.fabric.install_fabric(mc_version, mc_dir)
+        except Exception as e:
+            print(f"[FABRIC] Ошибка {mc_version}: {e}")
+            return None, None
+
+        fabric_name = Installer.find_fabric_dir(mc_dir, mc_version)
+        if not fabric_name:
+            return None, None
+
+        game_dir = Installer.game_dir_for_version(mc_dir, fabric_name)
+        Installer.create_structure(mc_dir, fabric_name)
+        Installer.copy_mods_bundle(mc_version, game_dir)
+        if progress_cb:
+            progress_cb("done", 100)
+        return fabric_name, game_dir
+
+
+# ---------- Сплэш ----------
+class SplashScreen(ctk.CTkToplevel):
+    def __init__(self, master, on_done=None, duration=4.0):
+        super().__init__(master)
+        self.master = master
+        self.on_done = on_done
+        self.duration = duration
+        self._closed = False
+        self._after_id = None
+
+        self.overrideredirect(True)
+        self.attributes("-topmost", True)
+        set_window_icon(self)
+
+        size = 400
+        self.geometry(f"{size}x{size}")
+        self.update_idletasks()
+        x = (self.winfo_screenwidth() // 2) - (size // 2)
+        y = (self.winfo_screenheight() // 2) - (size // 2)
+        self.geometry(f"{size}x{size}+{x}+{y}")
+        self.configure(fg_color=BG_BLACK)
+        try:
+            self.wm_attributes("-transparentcolor", BG_BLACK)
+        except Exception:
+            pass
+
+        self._logo_original = None
+        if os.path.exists(LOGO_PATH):
+            try:
+                self._logo_original = Image.open(LOGO_PATH).convert("RGBA")
+            except Exception:
+                pass
+
+        self._label = ctk.CTkLabel(self, text="", fg_color=BG_BLACK)
+        self._label.pack(expand=True, fill="both")
+
+        self._start = time.time()
+        self._base_size = 180
+        self._ctk_img = None
+        self._animate()
+
+    def _animate(self):
+        if self._closed:
+            return
+        elapsed = time.time() - self._start
+        if elapsed >= self.duration:
+            self._close()
+            return
+        phase = (elapsed / self.duration) * 4 * math.pi
+        factor = 0.75 + 0.25 * math.sin(phase)
+        cur_size = max(60, int(self._base_size * factor))
+
+        if self._logo_original is not None:
+            try:
+                resized = self._logo_original.resize((cur_size, cur_size), Image.LANCZOS)
+                self._ctk_img = ctk.CTkImage(
+                    light_image=resized, dark_image=resized,
+                    size=(cur_size, cur_size)
+                )
+                self._label.configure(image=self._ctk_img, text="")
+            except Exception:
+                self._label.configure(text="🦅", text_color=RED_ACCENT,
+                                      font=_font(80, family="Segoe UI Emoji"))
+        else:
+            self._label.configure(text="🦅", text_color=RED_ACCENT,
+                                  font=_font(80, family="Segoe UI Emoji"))
+        try:
+            self._after_id = self.after(30, self._animate)
+        except Exception:
+            self._after_id = None
+
+    def _close(self):
+        if self._closed:
+            return
+        self._closed = True
+        if self._after_id:
+            try:
+                self.after_cancel(self._after_id)
+            except Exception:
+                pass
+        try:
+            for task in self.tk.eval("after info").split():
+                try:
+                    self.after_cancel(task)
+                except Exception:
+                    pass
+        except Exception:
+            pass
+        try:
+            self.destroy()
+        except Exception:
+            pass
+        if self.on_done:
+            try:
+                self.on_done()
+            except Exception as e:
+                print(f"[SPLASH] on_done error: {e}")
+
+
+# ---------- Лаунчер ----------
+class GeassLauncher(ctk.CTk):
+    def __init__(self):
+        super().__init__()
+        self.settings = load_settings()
+        self.title("GeassLauncher")
+        self.geometry("1200x780")
+        self.configure(fg_color=BG_BLACK)
+        self.resizable(False, False)
+        self.update_idletasks()
+        x = (self.winfo_screenwidth() // 2) - 600
+        y = (self.winfo_screenheight() // 2) - 390
+        self.geometry(f"1200x780+{x}+{y}")
+        self.attributes("-alpha", 0.0)
+        set_window_icon(self)
+
+        self.auth = GeassAuth()
+        self.current_version = None
+        self.selected_card = None
+        self._mc_process = None
+        self._log_file = None
+        self._hwid = get_hardware_id()
+        self._versions_checked = False
+        self._install_progress = {}  # версия -> (frame, bar, label)
+        self.is_dev = False
+
+        # Ctrl+Shift+A — активация режима разработчика
+        self.bind("<Control-Shift-A>", lambda e: self._show_dev_activation())
+
+        self.version_covers = []
+        for t in ["160px-Grass_Block_JE7_BE6.png", "160px-Kaktyc_JE4.png",
+                  "160px-THT_JE3_BE2.png", "Cobblestone_JE5_BE3.png"]:
+            p = os.path.join(IMG_DIR, t)
+            if os.path.exists(p):
+                try:
+                    self.version_covers.append(Image.open(p))
+                except Exception:
+                    pass
+
+        self.logo_img = Image.open(LOGO_PATH) if os.path.exists(LOGO_PATH) else None
+
+        if not self.auth.user:
+            self._show_auth_screen()
+        elif not self.auth.is_sub_active():
+            self._show_expired_subscription()
+        else:
+            self._build_ui()
+            self._update_user()
+
+    @property
+    def mc_dir(self):
+        return self.settings.get("mc_dir", DEFAULT_MC_DIR)
+
+    def reveal_after_splash(self):
+        try:
+            self.deiconify()
+        except Exception:
+            pass
+        self._fade_in()
+        if self.auth.user and self.auth.is_sub_active() and not self._versions_checked:
+            self._versions_checked = True
+            self._check_fixed_versions()
+        self._show_broadcast_if_any()
+
+    # ---------- Broadcast ----------
+    def _show_broadcast_if_any(self):
+        text = load_broadcast()
+        if not text:
+            return
+        try:
+            self.after(1500, lambda: self._show_broadcast_overlay(text))
+        except Exception:
+            pass
+
+    def _show_broadcast_overlay(self, text):
+        w = ctk.CTkToplevel(self)
+        w.title("Уведомление")
+        w.geometry("560x260")
+        w.configure(fg_color=BG_BLACK)
+        w.attributes("-topmost", True)
+        set_window_icon(w)
+        w.after(500, lambda: w.attributes("-topmost", False))
+
+        card = ctk.CTkFrame(w, fg_color=BG_CARD, corner_radius=18,
+                            border_width=1, border_color=PURPLE)
+        card.pack(fill="both", expand=True, padx=16, pady=16)
+
+        ctk.CTkLabel(card, text="📢  Сообщение от администрации",
+                     font=_font(15, "bold"), text_color=PURPLE).pack(pady=(16, 8))
+
+        box = ctk.CTkTextbox(card, fg_color=BG_CARD_2, text_color=WHITE,
+                             font=_font(13), wrap="word",
+                             border_color=BORDER, border_width=1)
+        box.pack(fill="both", expand=True, padx=16, pady=(0, 8))
+        box.insert("1.0", text)
+        box.configure(state="disabled")
+
+        ctk.CTkButton(card, text="Понятно", height=38, corner_radius=10,
+                      fg_color=PURPLE, hover_color="#9333ea",
+                      text_color=WHITE, font=_font(12, "bold"),
+                      command=w.destroy).pack(fill="x", padx=16, pady=(0, 16))
+
+    # ---------- Dev mode ----------
+    def _show_dev_activation(self):
+        if self.is_dev:
+            self._safe_status("✅ Режим разработчика уже активен", GREEN)
+            return
+        w = ctk.CTkToplevel(self)
+        w.title("Режим разработчика")
+        w.geometry("460x220")
+        w.configure(fg_color=BG_CARD)
+        w.attributes("-topmost", True)
+        set_window_icon(w)
+
+        ctk.CTkLabel(w, text="🛠 Активация режима разработчика",
+                     font=_font(15, "bold"), text_color=PURPLE).pack(pady=(18, 6))
+        ctk.CTkLabel(w, text="Введите DEV-ключ:",
+                     font=_font(11), text_color=GRAY).pack()
+        entry = ctk.CTkEntry(w, placeholder_text="DEV-KEY", fg_color=BG_CARD_2,
+                             border_color=BORDER, height=38, corner_radius=10, font=_font(13))
+        entry.pack(fill="x", padx=30, pady=(8, 6))
+
+        msg = ctk.CTkLabel(w, text="", font=_font(10), text_color=RED_ACCENT)
+        msg.pack()
+
+        def try_activate():
+            if DevMode.check_key(entry.get()):
+                self.is_dev = True
+                msg.configure(text="✅ Активировано!", text_color=GREEN)
+                w.after(700, w.destroy)
+                if hasattr(self, "admin_btn"):
+                    self.admin_btn.pack(fill="x", padx=16, pady=(0, 8))
+            else:
+                msg.configure(text="❌ Неверный ключ", text_color=RED_ACCENT)
+
+        ctk.CTkButton(w, text="Активировать", height=40, corner_radius=10,
+                      fg_color=PURPLE, hover_color="#9333ea",
+                      text_color=WHITE, font=_font(12, "bold"),
+                      command=try_activate).pack(fill="x", padx=30, pady=(4, 6))
+
+        ctk.CTkLabel(w, text=f"Ваш ключ: {DevMode.get_key()}",
+                     font=_font(9), text_color=GRAY).pack(pady=(0, 8))
+
+    # ---------- Авторизация ----------
+    def _clear_main(self):
+        for w in self.winfo_children():
+            w.destroy()
+
+    def _show_auth_screen(self):
+        self._clear_main()
+        self.configure(fg_color=BG_BLACK)
+
+        card = ctk.CTkFrame(self, fg_color=BG_CARD, corner_radius=24,
+                            border_width=1, border_color=BORDER, width=520, height=620)
+        card.place(relx=0.5, rely=0.5, anchor="center")
+        card.pack_propagate(False)
+
+        if self.logo_img:
+            try:
+                ci = ctk.CTkImage(light_image=self.logo_img, dark_image=self.logo_img, size=(80, 80))
+                ctk.CTkLabel(card, text="", image=ci).pack(pady=(24, 8))
+            except Exception:
+                pass
+        ctk.CTkLabel(card, text="Geass Launcher", font=_font(24, "bold"),
+                     text_color=RED_ACCENT).pack()
+        ctk.CTkLabel(card, text="Вход по коду из Telegram",
+                     font=_font(11), text_color=GRAY).pack(pady=(4, 16))
+
+        ctk.CTkLabel(card, text="Ваш Telegram-юзернейм:",
+                     font=_font(11, "bold"), text_color=GRAY).pack(anchor="w", padx=40)
+        self.tg_entry = ctk.CTkEntry(
+            card, placeholder_text="@username",
+            fg_color=BG_CARD_2, border_color=BORDER,
+            height=42, corner_radius=10, font=_font(13)
+        )
+        self.tg_entry.pack(fill="x", padx=40, pady=(4, 12))
+
+        ctk.CTkButton(
+            card, text="📨 Получить код в Telegram", height=44, corner_radius=12,
+            fg_color=RED_ACCENT_DARK, hover_color=RED_ACCENT,
+            text_color="#0a0a0c", font=_font(13, "bold"),
+            command=self._request_code
+        ).pack(fill="x", padx=40, pady=(0, 12))
+
+        ctk.CTkFrame(card, height=1, fg_color=BORDER).pack(fill="x", padx=40, pady=6)
+
+        ctk.CTkLabel(card, text="Код из Telegram (6 цифр):",
+                     font=_font(11, "bold"), text_color=GRAY).pack(anchor="w", padx=40)
+        self.code_entry = ctk.CTkEntry(
+            card, placeholder_text="123456",
+            fg_color=BG_CARD_2, border_color=BORDER,
+            height=42, corner_radius=10, font=_font(18, "bold"), justify="center"
+        )
+        self.code_entry.pack(fill="x", padx=40, pady=(4, 12))
+
+        ctk.CTkButton(
+            card, text="✅ Войти в лаунчер", height=48, corner_radius=12,
+            fg_color=RED_ACCENT_DARK, hover_color=RED_ACCENT,
+            text_color="#0a0a0c", font=_font(14, "bold"),
+            command=self._do_login
+        ).pack(fill="x", padx=40, pady=(0, 8))
+
+        self.auth_msg = ctk.CTkLabel(card, text="", font=_font(10),
+                                     text_color=GRAY, wraplength=440, justify="center")
+        self.auth_msg.pack(pady=(0, 10))
+
+        ctk.CTkButton(
+            card, text="🔗 Открыть @GeassVisual_bot", height=36, corner_radius=10,
+            fg_color=BG_CARD_2, hover_color=BG_HOVER, text_color=WHITE,
+            border_width=1, border_color=BORDER, font=_font(11, "bold"),
+            command=lambda: webbrowser.open("https://t.me/GeassVisual_bot")
+        ).pack(fill="x", padx=40, pady=(0, 8))
+
+    def _auth_msg(self, text, color=RED_ACCENT):
+        try:
+            self.auth_msg.configure(text=text, text_color=color)
+        except Exception:
+            pass
+
+    def _request_code(self):
+        username = self.tg_entry.get().strip().lstrip("@")
+        if not username:
+            self._auth_msg("Введите Telegram-юзернейм")
+            return
+        self._auth_msg("Отправка кода...", GRAY)
+        self.update_idletasks()
+
+        def task():
+            ok, err = api_request_code(username)
+            if not ok:
+                self.after(0, lambda: self._auth_msg(f"❌ {err}"))
+                return
+            self.after(0, lambda: self._auth_msg(
+                f"✅ Код отправлен в Telegram (@{username}).", GREEN))
+            self.after(0, lambda: self.code_entry.focus_set())
+
+        threading.Thread(target=task, daemon=True).start()
+
+    def _do_login(self):
+        username = self.tg_entry.get().strip().lstrip("@")
+        code = self.code_entry.get().strip()
+        if not username or not code:
+            self._auth_msg("Введите юзернейм и код")
+            return
+        if len(code) < 4 or not code.isdigit():
+            self._auth_msg("Код должен быть числовым")
+            return
+
+        self._auth_msg("Проверка кода и HWID...", GRAY)
+        self.update_idletasks()
+
+        def task():
+            ok, data, err = api_verify_code(username, code, self._hwid)
+            if not ok:
+                self.after(0, lambda: self._auth_msg(f"❌ {err}"))
+                return
+            data["tg_username"] = username
+            self.after(0, lambda: self._on_login_success(data))
+
+        threading.Thread(target=task, daemon=True).start()
+
+    def _on_login_success(self, data):
+        self.auth.login(data)
+        self._clear_main()
+        self._build_ui()
+        self._update_user()
+        try:
+            self.status_label.configure(
+                text=f"✅ Вы вошли как {self.auth.user['username']}",
+                text_color=GREEN)
+        except Exception:
+            pass
+        if not self._versions_checked:
+            self._versions_checked = True
+            self._check_fixed_versions()
+        self._show_broadcast_if_any()
+
+    def _show_expired_subscription(self):
+        self._clear_main()
+        self.configure(fg_color=BG_BLACK)
+        card = ctk.CTkFrame(self, fg_color=BG_CARD, corner_radius=24,
+                            border_width=1, border_color=BORDER, width=520, height=380)
+        card.place(relx=0.5, rely=0.5, anchor="center")
+        card.pack_propagate(False)
+        ctk.CTkLabel(card, text="⏳ Подписка истекла", font=_font(24, "bold"),
+                     text_color=RED_ACCENT).pack(pady=(40, 10))
+        ctk.CTkLabel(card,
+                     text="Продлите подписку в @GeassVisual_bot\nи войдите снова",
+                     font=_font(13), text_color=GRAY, justify="center").pack(pady=(0, 20))
+
+        ctk.CTkButton(card, text="🔗 Открыть @GeassVisual_bot", height=46, corner_radius=14,
+                      fg_color=RED_ACCENT_DARK, hover_color=RED_ACCENT, text_color="#0a0a0c",
+                      font=_font(14, "bold"),
+                      command=lambda: webbrowser.open("https://t.me/GeassVisual_bot")).pack(
+            fill="x", padx=60, pady=(0, 8))
+
+        ctk.CTkButton(card, text="Выйти из аккаунта", height=38, corner_radius=10,
+                      fg_color="transparent", hover_color=RED_ACCENT_DIM,
+                      text_color=RED_ACCENT, border_width=1, border_color=RED_ACCENT_DIM,
+                      font=_font(11, "bold"), command=self._do_logout).pack(fill="x", padx=60)
+
+    # ---------- UI ----------
+    def _build_ui(self):
+        self.sidebar = ctk.CTkFrame(self, width=260, fg_color=BG_PANEL, corner_radius=0)
+        self.sidebar.pack(side="left", fill="y")
+        self.sidebar.pack_propagate(False)
+
+        logo = ctk.CTkFrame(self.sidebar, fg_color="transparent")
+        logo.pack(pady=(24, 16), padx=22, fill="x")
+        row = ctk.CTkFrame(logo, fg_color="transparent")
+        row.pack(anchor="w", fill="x")
+
+        if self.logo_img:
+            try:
+                ci = ctk.CTkImage(light_image=self.logo_img, dark_image=self.logo_img, size=(44, 44))
+                ctk.CTkLabel(row, text="", image=ci).pack(side="left", padx=(0, 10))
+            except Exception:
+                ctk.CTkLabel(row, text="🦅", font=_font(28, family="Segoe UI Emoji"),
+                             text_color=RED_ACCENT).pack(side="left", padx=(0, 8))
+        else:
+            ctk.CTkLabel(row, text="🦅", font=_font(28, family="Segoe UI Emoji"),
+                         text_color=RED_ACCENT).pack(side="left", padx=(0, 8))
+
+        tt = ctk.CTkFrame(row, fg_color="transparent")
+        tt.pack(side="left", fill="x")
+        title_row = ctk.CTkFrame(tt, fg_color="transparent")
+        title_row.pack(anchor="w")
+        ctk.CTkLabel(title_row, text="Geass", font=_font(22, "bold"),
+                     text_color=RED_ACCENT).pack(side="left")
+        ctk.CTkLabel(title_row, text=" Premium", font=_font(14, "bold"),
+                     text_color=PURPLE).pack(side="left", pady=(4, 0))
+        ctk.CTkLabel(tt, text="Visuals  ·  v3.2", font=_font(9, "bold"),
+                     text_color=GRAY).pack(anchor="w")
+
+        ctk.CTkFrame(self.sidebar, height=1, fg_color=BORDER).pack(fill="x", padx=18, pady=(0, 12))
+
+        # --- Последняя игра ---
+        last = load_last_play()
+        if last:
+            lp_card = ctk.CTkFrame(self.sidebar, fg_color=BG_CARD, corner_radius=12,
+                                   border_width=1, border_color=BORDER)
+            lp_card.pack(fill="x", padx=16, pady=(0, 10))
+            lp_in = ctk.CTkFrame(lp_card, fg_color="transparent")
+            lp_in.pack(fill="x", padx=10, pady=8)
+            ctk.CTkLabel(lp_in, text="⏱ Последняя игра",
+                         font=_font(9, "bold"), text_color=GRAY).pack(anchor="w")
+            ts = last.get("timestamp", 0)
+            ago = int((time.time() - ts) // 60)
+            if ago < 60:
+                ago_txt = f"{ago} мин назад"
+            elif ago < 1440:
+                ago_txt = f"{ago // 60} ч назад"
+            else:
+                ago_txt = f"{ago // 1440} дн назад"
+            row_lp = ctk.CTkFrame(lp_in, fg_color="transparent")
+            row_lp.pack(fill="x", pady=(2, 4))
+            ctk.CTkLabel(row_lp, text=last.get("version", "—"),
+                         font=_font(13, "bold"), text_color=WHITE).pack(side="left")
+            ctk.CTkLabel(row_lp, text=ago_txt,
+                         font=_font(9), text_color=GRAY).pack(side="right")
+            ctk.CTkButton(lp_in, text="▶ Играть снова", height=28, corner_radius=8,
+                          fg_color=RED_ACCENT_DARK, hover_color=RED_ACCENT,
+                          text_color="#0a0a0c", font=_font(10, "bold"),
+                          command=lambda v=last.get("version"): self._play_again(v)).pack(fill="x")
+
+        self.user_card = ctk.CTkFrame(self.sidebar, fg_color=BG_CARD, corner_radius=14,
+                                      border_width=1, border_color=BORDER)
+        self.user_card.pack(fill="x", padx=16, pady=(0, 10))
+        inner = ctk.CTkFrame(self.user_card, fg_color="transparent")
+        inner.pack(fill="x", padx=12, pady=12)
+
+        self.avatar_frame = ctk.CTkFrame(inner, width=44, height=44, corner_radius=12,
+                                         fg_color=RED_ACCENT_DIM, border_width=1,
+                                         border_color=RED_ACCENT_DARK)
+        self.avatar_frame.pack(side="left")
+        self.avatar_frame.pack_propagate(False)
+        self.avatar_label = ctk.CTkLabel(self.avatar_frame, text="?",
+                                         font=_font(16, "bold"), text_color=RED_ACCENT)
+        self.avatar_label.pack(expand=True)
+
+        info = ctk.CTkFrame(inner, fg_color="transparent")
+        info.pack(side="left", fill="x", expand=True, padx=(12, 0))
+        self.user_name = ctk.CTkLabel(info, text="—", font=_font(14, "bold"),
+                                      text_color=WHITE, anchor="w")
+        self.user_name.pack(anchor="w")
+        self.user_tg = ctk.CTkLabel(info, text="", font=_font(10),
+                                    text_color=GRAY_LIGHT, anchor="w")
+        self.user_tg.pack(anchor="w", pady=(2, 0))
+        self.sub_label = ctk.CTkLabel(info, text="", font=_font(9), text_color=YELLOW, anchor="w")
+        self.sub_label.pack(anchor="w", pady=(2, 0))
+
+        btn_row = ctk.CTkFrame(self.sidebar, fg_color="transparent")
+        btn_row.pack(fill="x", padx=16, pady=(0, 8))
+        btn_row.grid_columnconfigure(0, weight=1)
+        btn_row.grid_columnconfigure(1, weight=1)
+
+        ctk.CTkButton(btn_row, text="⚙ Настройки", height=34, corner_radius=10,
+                      fg_color=BG_CARD, hover_color=BG_HOVER, text_color=WHITE,
+                      border_width=1, border_color=BORDER, font=_font(11, "bold"),
+                      command=lambda: self._show_view("settings")).grid(
+            row=0, column=0, padx=(0, 4), sticky="ew")
+        ctk.CTkButton(btn_row, text="💳 Подписка", height=34, corner_radius=10,
+                      fg_color=BG_CARD, hover_color=BG_HOVER, text_color=WHITE,
+                      border_width=1, border_color=BORDER, font=_font(11, "bold"),
+                      command=lambda: self._show_view("subscription")).grid(
+            row=0, column=1, padx=(4, 0), sticky="ew")
+
+        # Скрытая кнопка админки (появляется в режиме разработчика)
+        self.admin_btn = ctk.CTkButton(self.sidebar, text="🛠 Админ-панель", height=34,
+                                       corner_radius=10, fg_color=PURPLE,
+                                       hover_color="#9333ea", text_color=WHITE,
+                                       font=_font(11, "bold"),
+                                       command=lambda: self._show_view("admin"))
+        if self.is_dev:
+            self.admin_btn.pack(fill="x", padx=16, pady=(0, 8))
+
+        ctk.CTkButton(self.sidebar, text="Выйти из аккаунта", height=34, corner_radius=10,
+                      fg_color="transparent", hover_color=RED_ACCENT_DIM, text_color=RED_ACCENT,
+                      border_width=1, border_color=RED_ACCENT_DIM, font=_font(11, "bold"),
+                      command=lambda: self._show_view("logout")).pack(fill="x", padx=16, pady=(0, 16))
+
+        bottom = ctk.CTkFrame(self.sidebar, fg_color="transparent")
+        bottom.pack(side="bottom", fill="x", padx=16, pady=(0, 20))
+
+        self.launch_btn = ctk.CTkButton(bottom, text="▶   ИГРАТЬ", height=58, corner_radius=14,
+                                        font=_font(17, "bold"), fg_color="#1f1f26",
+                                        hover_color="#2a2a33", text_color=GRAY,
+                                        border_width=1, border_color=BORDER, state="disabled",
+                                        command=self._launch)
+        self.launch_btn.pack(fill="x", pady=(0, 10))
+
+        ctk.CTkButton(bottom, text="❓ Помощь", height=40, corner_radius=12,
+                      fg_color=BG_CARD, hover_color=BG_HOVER, text_color=WHITE,
+                      border_width=1, border_color=BORDER, font=_font(12, "bold"),
+                      command=self._open_help).pack(fill="x")
+
+        self.main = ctk.CTkFrame(self, fg_color=BG_BLACK, corner_radius=0)
+        self.main.pack(side="right", fill="both", expand=True)
+
+        header = ctk.CTkFrame(self.main, fg_color="transparent")
+        header.pack(fill="x", padx=32, pady=(28, 18))
+        tb = ctk.CTkFrame(header, fg_color="transparent")
+        tb.pack(side="left", fill="x")
+        self.view_title = ctk.CTkLabel(tb, text="Мои версии", font=_font(24, "bold"),
+                                       text_color=WHITE)
+        self.view_title.pack(anchor="w")
+        self.status_label = ctk.CTkLabel(tb, text="Готов к работе", font=_font(11),
+                                         text_color=GRAY, anchor="w")
+        self.status_label.pack(anchor="w", pady=(4, 0))
+
+        ctk.CTkFrame(self.main, height=1, fg_color=BORDER).pack(fill="x", padx=32, pady=(0, 8))
+
+        self.content_frame = ctk.CTkFrame(self.main, fg_color="transparent")
+        self.content_frame.pack(fill="both", expand=True, padx=24, pady=(8, 24))
+
+    def _play_again(self, ver_id):
+        if not ver_id:
+            return
+        self.current_version = ver_id
+        self._launch()
+
+    # ---------- Анимация смены экранов ----------
+    def _fade_content(self):
+        # Плавно проявляем content_frame
+        try:
+            for i, w in enumerate(self.content_frame.winfo_children()):
+                # Не все виджеты поддерживают прозрачность, поэтому делаем
+                # короткую задержку и «проявление» через масштаб (pack/place).
+                # Просто визуально обновляем после короткой паузы.
+                pass
+        except Exception:
+            pass
+
+    def _check_fixed_versions(self):
+        def task():
+            mc_dir = self.mc_dir
+            for ver_id, loader in VERSIONS:
+                if loader == "fabric":
+                    fabric_name = Installer.find_fabric_dir(mc_dir, ver_id)
+                    if fabric_name:
+                        game_dir = Installer.game_dir_for_version(mc_dir, fabric_name)
+                        Installer.copy_mods_bundle(ver_id, game_dir)
+            self.after(0, lambda: self._safe_status("Готов к работе", GRAY))
+            self.after(0, self._show_view, "versions")
+
+        threading.Thread(target=task, daemon=True).start()
+
+    def _safe_status(self, text, color):
+        try:
+            self.status_label.configure(text=text, text_color=color)
+        except Exception:
+            pass
+
+    def _clear_content(self):
+        for w in self.content_frame.winfo_children():
+            w.destroy()
+        try:
+            self.view_title.configure(text="Мои версии")
+            self.status_label.configure(text="Готов к работе", text_color=GRAY)
+        except Exception:
+            pass
+        self.content_frame.update_idletasks()
+
+    def _show_view(self, view):
+        # Плавная смена: сначала прячем, потом строим, потом показываем
+        try:
+            self.content_frame.pack_forget()
+        except Exception:
+            pass
+
+        for w in self.content_frame.winfo_children():
+            w.destroy()
+        self.content_frame.update_idletasks()
+        self._clear_content()
+
+        if view == "versions":
+            self.view_title.configure(text="Мои версии")
+            self._build_versions_view()
+        elif view == "admin":
+            if not self.is_dev:
+                self._show_view("versions")
+                return
+            self.view_title.configure(text="🛠 Админ-панель")
+            self._build_admin_view()
+        elif view in ("settings", "logout", "subscription"):
+            titles = {"settings": "Настройки", "logout": "Выход из аккаунта",
+                      "subscription": "Подписка"}
+            self.view_title.configure(text=titles[view])
+            back_btn = ctk.CTkButton(
+                self.main, text="← Назад", height=42, corner_radius=12,
+                fg_color=BG_CARD, hover_color=BG_HOVER, text_color=WHITE,
+                border_width=1, border_color=BORDER, font=_font(13, "bold"),
+                command=lambda: self._show_view("versions")
+            )
+            back_btn.place(relx=1.0, rely=0.0, x=-32, y=28, anchor="ne")
+
+            if view == "settings":
+                self._build_settings_view()
+            elif view == "logout":
+                self._build_logout_view()
+            elif view == "subscription":
+                self._build_subscription_view()
+
+        # Показываем с плавным проявлением
+        self.content_frame.pack(fill="both", expand=True, padx=24, pady=(8, 24))
+        self._animate_content_appearance()
+
+    def _animate_content_appearance(self):
+        """Плавное проявление: постепенно поднимаем прозрачность окна контента."""
+        # CTkFrame не поддерживает alpha, но можно сымитировать лёгким сдвигом.
+        try:
+            self.content_frame.pack_configure(pady=(30, 24))
+            self._slide_step(30, 24)
+        except Exception:
+            pass
+
+    def _slide_step(self, current, target):
+        try:
+            if current > target:
+                new_pad = max(target, current - 3)
+                self.content_frame.pack_configure(pady=(new_pad, 24))
+                self.after(15, lambda: self._slide_step(new_pad, target))
+        except Exception:
+            pass
+
+    # ---------- Версии ----------
+    def _build_versions_view(self):
+        scroll = ctk.CTkScrollableFrame(self.content_frame, fg_color="transparent")
+        scroll.pack(fill="both", expand=True)
+        for i in range(3):
+            scroll.grid_columnconfigure(i, weight=1, uniform="col")
+
+        mc_dir = self.mc_dir
+        self._install_progress = {}
+
+        for i, (ver_id, loader) in enumerate(VERSIONS):
+            fabric_name = Installer.find_fabric_dir(mc_dir, ver_id)
+            is_installed = bool(fabric_name)
+
+            card = ctk.CTkFrame(scroll, fg_color=BG_CARD, corner_radius=18,
+                                border_width=1, border_color=BORDER)
+            card.grid(row=i // 3, column=i % 3, padx=8, pady=8, sticky="nsew")
+
+            img_fr = ctk.CTkFrame(card, fg_color=BG_CARD_2, corner_radius=14, height=170)
+            img_fr.pack(fill="x", padx=10, pady=(10, 0))
+            img_fr.pack_propagate(False)
+
+            ok = False
+            if self.version_covers:
+                cover_img = self.version_covers[i % len(self.version_covers)].copy()
+                try:
+                    cover_img.thumbnail((150, 150))
+                    ci = ctk.CTkImage(light_image=cover_img, dark_image=cover_img,
+                                      size=cover_img.size)
+                    ctk.CTkLabel(img_fr, text="", image=ci).pack(expand=True)
+                    ok = True
+                except Exception:
+                    pass
+
+            if not ok:
+                ctk.CTkLabel(img_fr, text="📦", font=_font(46, family="Segoe UI Emoji"),
+                             text_color=GRAY).pack(expand=True)
+
+            b = ctk.CTkFrame(card, fg_color=BG_CARD_2, corner_radius=6, height=22)
+            b.pack(pady=(10, 6))
+            loader_label = "Fabric" if loader == "fabric" else "Vanilla"
+            loader_color = PURPLE if loader == "fabric" else GRAY
+            ctk.CTkLabel(b, text=f"  {loader_label}  ", font=_font(10, "bold"),
+                         text_color=loader_color).pack(padx=2, pady=2)
+            ctk.CTkLabel(card, text=ver_id, font=_font(16, "bold"), text_color=WHITE).pack(pady=(0, 4))
+
+            if is_installed:
+                status_text = "✅ Установлено"
+                status_color = GREEN
+                btn_text = "Выбрать"
+                btn_color = RED_ACCENT_DARK
+                btn_hover = RED_ACCENT
+                btn_text_color = "#0a0a0c"
+                btn_cmd = lambda v=ver_id, c=card: self._select_version(v, c)
+            else:
+                status_text = "❌ Не установлено"
+                status_color = RED_ACCENT
+                btn_text = "⬇ Установить"
+                btn_color = BG_CARD_2
+                btn_hover = BG_HOVER
+                btn_text_color = WHITE
+                btn_cmd = lambda v=ver_id, c=card: self._install_version_inline(v, card)
+
+            status_lbl = ctk.CTkLabel(card, text=status_text, font=_font(11, "bold"),
+                                      text_color=status_color)
+            status_lbl.pack(pady=(4, 8))
+
+            # Прогресс-бар (скрыт по умолчанию)
+            prog_frame = ctk.CTkFrame(card, fg_color="transparent", height=24)
+            prog_frame.pack(fill="x", padx=20, pady=(0, 4))
+            prog_frame.pack_propagate(False)
+            prog_bar = ctk.CTkProgressBar(prog_frame, progress_color=PURPLE,
+                                          height=6, corner_radius=3)
+            prog_bar.pack(fill="x", pady=(4, 0))
+            prog_bar.set(0)
+            prog_lbl = ctk.CTkLabel(prog_frame, text="", font=_font(9), text_color=GRAY)
+            prog_lbl.pack(anchor="w")
+            prog_frame.pack_forget()  # скрыт
+
+            btn = ctk.CTkButton(
+                card, text=btn_text, height=36, corner_radius=8,
+                fg_color=btn_color, hover_color=btn_hover,
+                text_color=btn_text_color,
+                border_width=1 if not is_installed else 0,
+                border_color=BORDER,
+                font=_font(12, "bold"),
+                command=btn_cmd
+            )
+            btn.pack(fill="x", padx=20, pady=(0, 14))
+
+            self._install_progress[ver_id] = (prog_frame, prog_bar, prog_lbl, btn, status_lbl)
+
+            if is_installed:
+                def on_enter(e, c=card):
+                    c.configure(border_color=RED_ACCENT, fg_color=BG_CARD_2)
+
+                def on_leave(e, c=card):
+                    if self.selected_card is c:
+                        return
+                    c.configure(border_color=BORDER, fg_color=BG_CARD)
+
+                def bind_rec(w, vid, cref):
+                    try:
+                        w.bind("<Button-1>", lambda e, vv=vid, cc=cref: self._select_version(vv, cc))
+                    except Exception:
+                        pass
+                    for ch in w.winfo_children():
+                        bind_rec(ch, vid, cref)
+
+                bind_rec(card, ver_id, card)
+                card.bind("<Enter>", on_enter)
+                card.bind("<Leave>", on_leave)
+
+    def _install_version_inline(self, ver_id, card):
+        """Установка с прогресс-баром прямо на карточке."""
+        info = self._install_progress.get(ver_id)
+        if not info:
+            return
+        prog_frame, prog_bar, prog_lbl, btn, status_lbl = info
+
+        prog_frame.pack(fill="x", padx=20, pady=(0, 4), before=btn)
+        prog_bar.set(0)
+        prog_lbl.configure(text="Подготовка...")
+        btn.configure(state="disabled", text="Установка...")
+        status_lbl.configure(text="⏳ Установка", text_color=YELLOW)
+
+        mc_dir = self.mc_dir
+
+        def update_progress(stage, pct):
+            try:
+                if stage == "vanilla_start":
+                    prog_lbl.configure(text="Скачивание Minecraft...")
+                    prog_bar.set(0.1)
+                elif stage == "fabric_start":
+                    prog_lbl.configure(text="Установка Fabric...")
+                    prog_bar.set(0.6)
+                elif stage == "done":
+                    prog_lbl.configure(text="Готово")
+                    prog_bar.set(1.0)
+                else:
+                    prog_bar.set(pct / 100)
+            except Exception:
+                pass
+
+        def task():
+            try:
+                result = Installer.install_fabric_version(ver_id, mc_dir,
+                                                          progress_cb=lambda s, p: self.after(0, lambda: update_progress(s, p)))
+                if result and result[0]:
+                    self.after(0, lambda: self._on_inline_install_done(ver_id, True))
+                else:
+                    self.after(0, lambda: self._on_inline_install_done(ver_id, False))
+            except Exception as e:
+                print(f"[INSTALL] {ver_id}: {e}")
+                self.after(0, lambda: self._on_inline_install_done(ver_id, False))
+
+        threading.Thread(target=task, daemon=True).start()
+
+    def _on_inline_install_done(self, ver_id, success):
+        info = self._install_progress.get(ver_id)
+        if not info:
+            return
+        prog_frame, prog_bar, prog_lbl, btn, status_lbl = info
+        if success:
+            prog_lbl.configure(text="✅ Готово")
+            status_lbl.configure(text="✅ Установлено", text_color=GREEN)
+            btn.configure(state="normal", text="Выбрать",
+                          fg_color=RED_ACCENT_DARK, hover_color=RED_ACCENT,
+                          text_color="#0a0a0c", border_width=0)
+            self._safe_status(f"✅ {ver_id} установлена", GREEN)
+            # Перерисовываем карточки, чтобы обновить кликабельность
+            self.after(800, lambda: self._show_view("versions"))
+        else:
+            prog_lbl.configure(text="❌ Ошибка (см. консоль)")
+            status_lbl.configure(text="❌ Не установлено", text_color=RED_ACCENT)
+            btn.configure(state="normal", text="⬇ Установить")
+            self._safe_status(f"❌ Ошибка установки {ver_id}", RED_ACCENT)
+
+    # ---------- Админ-панель ----------
+    def _build_admin_view(self):
+        scroll = ctk.CTkScrollableFrame(self.content_frame, fg_color="transparent")
+        scroll.pack(fill="both", expand=True)
+
+        tabs = ctk.CTkFrame(scroll, fg_color="transparent")
+        tabs.pack(fill="x", pady=(0, 12))
+
+        self.admin_tab_container = ctk.CTkFrame(scroll, fg_color="transparent")
+        self.admin_tab_container.pack(fill="both", expand=True)
+
+        def set_tab(tab):
+            for w in self.admin_tab_container.winfo_children():
+                w.destroy()
+            if tab == "promo":
+                self._render_admin_promo(self.admin_tab_container)
+            elif tab == "broadcast":
+                self._render_admin_broadcast(self.admin_tab_container)
+
+        ctk.CTkButton(tabs, text="🎟 Промокоды", width=140, height=36, corner_radius=10,
+                      fg_color=PURPLE, hover_color="#9333ea", text_color=WHITE,
+                      font=_font(12, "bold"),
+                      command=lambda: set_tab("promo")).pack(side="left", padx=(0, 6))
+        ctk.CTkButton(tabs, text="📢 Broadcast", width=140, height=36, corner_radius=10,
+                      fg_color=BG_CARD, hover_color=BG_HOVER, text_color=WHITE,
+                      border_width=1, border_color=BORDER, font=_font(12, "bold"),
+                      command=lambda: set_tab("broadcast")).pack(side="left", padx=(0, 6))
+
+        set_tab("promo")
+
+    def _render_admin_promo(self, parent):
+        box = ctk.CTkFrame(parent, fg_color=BG_CARD, corner_radius=14,
+                          border_width=1, border_color=BORDER)
+        box.pack(fill="x", pady=(0, 12))
+        inner = ctk.CTkFrame(box, fg_color="transparent")
+        inner.pack(fill="x", padx=20, pady=20)
+
+        ctk.CTkLabel(inner, text="🎟 Генератор промокодов", font=_font(16, "bold"),
+                     text_color=PURPLE).pack(anchor="w")
+
+        grid = ctk.CTkFrame(inner, fg_color="transparent")
+        grid.pack(fill="x", pady=(10, 8))
+        grid.grid_columnconfigure(0, weight=1)
+        grid.grid_columnconfigure(1, weight=1)
+
+        def entry_row(row, label, default):
+            ctk.CTkLabel(grid, text=label, font=_font(10, "bold"),
+                         text_color=GRAY).grid(row=row, column=0, sticky="w", pady=3)
+            e = ctk.CTkEntry(grid, placeholder_text=default, fg_color=BG_CARD_2,
+                             border_color=BORDER, height=32, corner_radius=8, font=_font(11))
+            e.insert(0, default)
+            e.grid(row=row, column=1, sticky="ew", pady=3)
+            return e
+
+        e_len = entry_row(0, "Длина кода:", "12")
+        e_uses = entry_row(1, "Активаций:", "5")
+        e_days = entry_row(2, "Дней подписки:", "7")
+        e_valid = entry_row(3, "Срок действия кода (дн):", "30")
+
+        result_lbl = ctk.CTkLabel(inner, text="", font=_font(13, "bold"),
+                                  text_color=GREEN)
+        result_lbl.pack(pady=(6, 6))
+
+        def generate():
+            try:
+                length = int(e_len.get())
+                uses = int(e_uses.get())
+                days = int(e_days.get())
+                valid = int(e_valid.get())
+            except ValueError:
+                result_lbl.configure(text="❌ Неверные параметры", text_color=RED_ACCENT)
+                return
+            code = PromoManager.generate(length=length, max_uses=uses,
+                                          sub_days=days, valid_days=valid)
+            if code:
+                result_lbl.configure(text=f"✅ {code}", text_color=GREEN)
+                try:
+                    self.clipboard_clear()
+                    self.clipboard_append(code)
+                except Exception:
+                    pass
+                refresh_list()
+            else:
+                result_lbl.configure(text="❌ Не удалось создать", text_color=RED_ACCENT)
+
+        ctk.CTkButton(inner, text="🎲 Сгенерировать и скопировать", height=38,
+                      corner_radius=10, fg_color=PURPLE, hover_color="#9333ea",
+                      text_color=WHITE, font=_font(12, "bold"),
+                      command=generate).pack(fill="x", pady=(0, 12))
+
+        ctk.CTkLabel(inner, text="Существующие промокоды:",
+                     font=_font(12, "bold"), text_color=WHITE).pack(anchor="w")
+
+        list_frame = ctk.CTkFrame(inner, fg_color="transparent")
+        list_frame.pack(fill="x", pady=(6, 0))
+
+        def refresh_list():
+            for w in list_frame.winfo_children():
+                w.destroy()
+            codes = PromoManager.all()
+            if not codes:
+                ctk.CTkLabel(list_frame, text="Пока нет",
+                             font=_font(10), text_color=GRAY).pack(anchor="w")
+                return
+            for code, info in sorted(codes.items(), key=lambda x: -x[1]["created"])[:20]:
+                row = ctk.CTkFrame(list_frame, fg_color=BG_CARD_2, corner_radius=6)
+                row.pack(fill="x", pady=2)
+                days_left = max(0, int((info["valid_until"] - time.time()) / 86400))
+                text = f"{code}  ·  +{info['sub_days']}д  ·  {info['used']}/{info['max_uses']}  ·  осталось {days_left}д"
+                ctk.CTkLabel(row, text=text, font=_font(9, "bold"),
+                             text_color=WHITE).pack(side="left", padx=8, pady=4)
+
+                def copy_it(c=code):
+                    try:
+                        self.clipboard_clear()
+                        self.clipboard_append(c)
+                        self._safe_status(f"📋 {c} скопирован", GREEN)
+                    except Exception:
+                        pass
+
+                ctk.CTkButton(row, text="📋", width=28, height=22, corner_radius=6,
+                              fg_color="transparent", hover_color=BG_HOVER,
+                              text_color=WHITE, font=_font(10),
+                              command=copy_it).pack(side="right", padx=2)
+
+                def del_it(c=code):
+                    PromoManager.delete(c)
+                    refresh_list()
+
+                ctk.CTkButton(row, text="✕", width=28, height=22, corner_radius=6,
+                              fg_color="transparent", hover_color=RED_ACCENT_DIM,
+                              text_color=RED_ACCENT, font=_font(10),
+                              command=del_it).pack(side="right", padx=2)
+
+        refresh_list()
+
+    def _render_admin_broadcast(self, parent):
+        box = ctk.CTkFrame(parent, fg_color=BG_CARD, corner_radius=14,
+                          border_width=1, border_color=BORDER)
+        box.pack(fill="x", pady=(0, 12))
+        inner = ctk.CTkFrame(box, fg_color="transparent")
+        inner.pack(fill="x", padx=20, pady=20)
+
+        ctk.CTkLabel(inner, text="📢 Broadcast-сообщение", font=_font(16, "bold"),
+                     text_color=PURPLE).pack(anchor="w")
+        ctk.CTkLabel(inner, text="Появится у всех пользователей при следующем запуске "
+                                  "(в течение 24 часов)",
+                     font=_font(10), text_color=GRAY).pack(anchor="w", pady=(2, 12))
+
+        txt = ctk.CTkTextbox(inner, fg_color=BG_CARD_2, text_color=WHITE,
+                             font=_font(12), border_color=BORDER, border_width=1,
+                             height=140, wrap="word")
+        txt.pack(fill="x", pady=(0, 10))
+
+        # Загружаем текущее сообщение
+        cur = load_broadcast()
+        if cur:
+            txt.insert("1.0", cur)
+
+        status = ctk.CTkLabel(inner, text="", font=_font(10), text_color=GREEN)
+        status.pack(pady=(0, 6))
+
+        def send():
+            text = txt.get("1.0", "end").strip()
+            if not text:
+                status.configure(text="❌ Пусто", text_color=RED_ACCENT)
+                return
+            try:
+                with open(BROADCAST_FILE, "w") as f:
+                    json.dump({"text": text, "timestamp": time.time()}, f)
+                status.configure(text="✅ Сообщение отправлено!", text_color=GREEN)
+            except Exception as e:
+                status.configure(text=f"❌ {e}", text_color=RED_ACCENT)
+
+        def clear():
+            txt.delete("1.0", "end")
+            if os.path.exists(BROADCAST_FILE):
+                try:
+                    os.remove(BROADCAST_FILE)
+                except Exception:
+                    pass
+            status.configure(text="🗑 Очищено", text_color=YELLOW)
+
+        btn_row = ctk.CTkFrame(inner, fg_color="transparent")
+        btn_row.pack(fill="x")
+        ctk.CTkButton(btn_row, text="📤 Отправить", height=38, corner_radius=10,
+                      fg_color=PURPLE, hover_color="#9333ea",
+                      text_color=WHITE, font=_font(12, "bold"),
+                      command=send).pack(side="left", expand=True, fill="x", padx=(0, 4))
+        ctk.CTkButton(btn_row, text="🗑 Очистить", height=38, corner_radius=10,
+                      fg_color=BG_CARD_2, hover_color=BG_HOVER,
+                      text_color=WHITE, font=_font(12, "bold"),
+                      border_width=1, border_color=BORDER,
+                      command=clear).pack(side="left", expand=True, fill="x", padx=(4, 0))
+
+    # ---------- Настройки / подписка / выход ----------
+    def _build_settings_view(self):
+        box = ctk.CTkFrame(self.content_frame, fg_color=BG_CARD, corner_radius=14,
+                          border_width=1, border_color=BORDER)
+        box.pack(fill="x", padx=40, pady=20)
+        inner = ctk.CTkFrame(box, fg_color="transparent")
+        inner.pack(fill="x", padx=20, pady=20)
+
+        ctk.CTkLabel(inner, text="Папка Minecraft:", font=_font(12, "bold"),
+                     text_color=GRAY).pack(anchor="w")
+        dir_row = ctk.CTkFrame(inner, fg_color="transparent")
+        dir_row.pack(fill="x", pady=(4, 16))
+        self.mc_dir_label = ctk.CTkLabel(dir_row, text=self.mc_dir,
+                                         font=_font(10), text_color=GRAY_LIGHT, anchor="w")
+        self.mc_dir_label.pack(side="left", fill="x", expand=True)
+        ctk.CTkButton(dir_row, text="📁 Выбрать", width=110, height=32, corner_radius=8,
+                      fg_color=BG_CARD_2, hover_color=BG_HOVER, text_color=WHITE,
+                      border_width=1, border_color=BORDER, font=_font(10, "bold"),
+                      command=self._choose_mc_dir).pack(side="right")
+
+        ctk.CTkLabel(inner, text="ОЗУ для Minecraft", font=_font(12, "bold"),
+                     text_color=GRAY).pack(anchor="w")
+
+        java_path = find_java_for_version(self.current_version or FIXED_VERSIONS[0])
+        bits = get_java_bitness(java_path)
+        max_ram = RAM_MAX_MB_32 if bits == 32 else get_max_ram_for_java(java_path)
+        ctk.CTkLabel(inner, text=f"Java: {bits}-бит  ·  максимум ~{max_ram} MB",
+                     font=_font(10), text_color=GRAY).pack(anchor="w", pady=(2, 8))
+
+        ram_row = ctk.CTkFrame(inner, fg_color="transparent")
+        ram_row.pack(fill="x", pady=(6, 16))
+        self.ram_var = ctk.IntVar(value=self.settings.get("ram", 2048))
+
+        def update_ram(_=None):
+            v = (self.ram_var.get() // 512) * 512
+            self.ram_var.set(v)
+            color = RED_ACCENT if v <= max_ram else YELLOW
+            self.ram_lbl.configure(text=f"{v} MB", text_color=color)
+
+        ctk.CTkSlider(ram_row, from_=1024, to=16384, number_of_steps=30,
+                      variable=self.ram_var, progress_color=RED_ACCENT,
+                      button_color=RED_ACCENT_DARK, button_hover_color=RED_ACCENT,
+                      command=update_ram).pack(side="left", fill="x", expand=True)
+        self.ram_lbl = ctk.CTkLabel(ram_row, text=f"{self.ram_var.get()} MB",
+                                    font=_font(11, "bold"), text_color=WHITE, width=80)
+        self.ram_lbl.pack(side="right")
+        update_ram()
+
+        self.streamer_var = ctk.BooleanVar(value=self.settings.get("streamer_mode", False))
+        ctk.CTkCheckBox(inner, text="Режим стримера (скрыть ник)",
+                        variable=self.streamer_var, font=_font(12), text_color=WHITE,
+                        fg_color=RED_ACCENT_DARK, hover_color=RED_ACCENT,
+                        border_color=BORDER).pack(anchor="w", pady=(0, 16))
+        ctk.CTkButton(inner, text="💾 Сохранить настройки", height=42, corner_radius=12,
+                      fg_color=RED_ACCENT_DARK, hover_color=RED_ACCENT, text_color="#0a0a0c",
+                      font=_font(13, "bold"),
+                      command=self._save_settings).pack(fill="x")
+
+    def _choose_mc_dir(self):
+        d = filedialog.askdirectory(
+            title="Выберите папку Minecraft",
+            initialdir=self.mc_dir,
+            mustexist=False,
+        )
+        if not d:
+            return
+        d = os.path.abspath(d)
+        self.settings["mc_dir"] = d
+        save_settings(self.settings)
+        try:
+            self.mc_dir_label.configure(text=d)
+        except Exception:
+            pass
+        self.status_label.configure(text=f"📁 Папка: {d}", text_color=GREEN)
+        if self.view_title.cget("text") == "Мои версии":
+            self._show_view("versions")
+
+    def _build_subscription_view(self):
+        box = ctk.CTkFrame(self.content_frame, fg_color=BG_CARD, corner_radius=14,
+                          border_width=1, border_color=BORDER)
+        box.pack(fill="x", padx=40, pady=20)
+        inner = ctk.CTkFrame(box, fg_color="transparent")
+        inner.pack(fill="x", padx=24, pady=24)
+
+        ctk.CTkLabel(inner, text="💳 Ваша подписка", font=_font(18, "bold"),
+                     text_color=RED_ACCENT).pack(anchor="w")
+        ctk.CTkLabel(inner, text=f"Telegram: @{self.auth.user.get('tg_username', '—')}",
+                     font=_font(12), text_color=GRAY).pack(anchor="w", pady=(4, 2))
+        ctk.CTkLabel(inner, text=f"Minecraft ник: {self.auth.user['username']}",
+                     font=_font(12), text_color=GRAY).pack(anchor="w", pady=(0, 12))
+
+        days = self.auth.days_left()
+        if days > 0:
+            exp = self.auth.user.get("subscription_expires", 0)
+            dt = datetime.fromtimestamp(exp).strftime("%d.%m.%Y %H:%M")
+            ctk.CTkLabel(inner, text=f"✅ Активна · осталось {days} дн.",
+                         font=_font(14, "bold"), text_color=GREEN).pack(anchor="w")
+            ctk.CTkLabel(inner, text=f"Действует до: {dt}", font=_font(11),
+                         text_color=GRAY).pack(anchor="w", pady=(2, 16))
+        else:
+            ctk.CTkLabel(inner, text="⚠️ Подписка истекла", font=_font(14, "bold"),
+                         text_color=RED_ACCENT).pack(anchor="w", pady=(0, 16))
+
+        ctk.CTkButton(inner, text="🔄 Продлить в @GeassVisual_bot",
+                      height=44, corner_radius=12, fg_color=RED_ACCENT_DARK,
+                      hover_color=RED_ACCENT, text_color="#0a0a0c",
+                      font=_font(13, "bold"),
+                      command=lambda: webbrowser.open("https://t.me/GeassVisual_bot")).pack(fill="x")
+
+    def _build_logout_view(self):
+        box = ctk.CTkFrame(self.content_frame, fg_color=BG_CARD, corner_radius=14,
+                          border_width=1, border_color=BORDER)
+        box.pack(fill="x", padx=60, pady=(60, 10))
+        inner = ctk.CTkFrame(box, fg_color="transparent")
+        inner.pack(fill="x", padx=20, pady=24)
+        ctk.CTkLabel(inner, text="Вы уверены, что хотите выйти из аккаунта?",
+                     font=_font(15, "bold"), text_color=WHITE).pack(pady=(0, 20))
+        btn_row = ctk.CTkFrame(inner, fg_color="transparent")
+        btn_row.pack(fill="x")
+        btn_row.grid_columnconfigure(0, weight=1)
+        btn_row.grid_columnconfigure(1, weight=1)
+        ctk.CTkButton(btn_row, text="Отмена", height=42, corner_radius=10,
+                      fg_color=BG_CARD_2, hover_color=BG_HOVER, text_color=WHITE,
+                      border_width=1, border_color=BORDER, font=_font(12, "bold"),
+                      command=lambda: self._show_view("versions")).grid(
+            row=0, column=0, padx=(0, 6), sticky="ew")
+        ctk.CTkButton(btn_row, text="Выйти", height=42, corner_radius=10,
+                      fg_color=RED_ACCENT_DARK, hover_color=RED_ACCENT, text_color=WHITE,
+                      font=_font(12, "bold"),
+                      command=self._do_logout).grid(row=0, column=1, padx=(6, 0), sticky="ew")
+
+    # ---------- Обработчики ----------
+    def _open_help(self):
+        webbrowser.open("https://t.me/toway1")
+
+    def _select_version(self, vid, card):
+        self.current_version = vid
+        if self.selected_card:
+            try:
+                self.selected_card.configure(border_color=BORDER, border_width=1)
+            except Exception:
+                pass
+        card.configure(border_color=RED_ACCENT, border_width=2)
+        self.selected_card = card
+        self.status_label.configure(text=f"✓ Выбрано: {vid}", text_color=RED_ACCENT)
+        self.launch_btn.configure(state="normal", fg_color=RED_ACCENT_DARK,
+                                  hover_color=RED_ACCENT, text_color="#0a0a0c",
+                                  border_color=RED_ACCENT_DARK)
+
+    def _update_user(self):
+        if not self.auth.user:
+            return
+        name = self.auth.user["username"]
+        display = "Player_***" if self.settings.get("streamer_mode") else name
+        self.user_name.configure(text=display, text_color=WHITE)
+        tg = self.auth.user.get("tg_username")
+        self.user_tg.configure(text=f"@{tg}" if tg else "")
+
+        days = self.auth.days_left()
+        if days > 0:
+            self.sub_label.configure(text=f"Подписка: {days} дн.", text_color=YELLOW)
+        else:
+            self.sub_label.configure(text="Подписка истекла", text_color=RED_ACCENT)
+
+        img = fetch_avatar(name, 64)
+        if img:
+            try:
+                ci = ctk.CTkImage(light_image=img, dark_image=img, size=(36, 36))
+                self.avatar_label.configure(image=ci, text="")
+                self.avatar_label.image = ci
+                return
+            except Exception:
+                pass
+        self.avatar_label.configure(text=name[0].upper() if name else "?",
+                                    font=_font(16, "bold"), text_color=RED_ACCENT)
+
+    def _save_settings(self):
+        ram = int(self.ram_var.get())
+        ram = max(RAM_MIN_MB, min(ram, 16384))
+        self.settings["ram"] = ram
+        self.settings["streamer_mode"] = bool(self.streamer_var.get())
+        save_settings(self.settings)
+        self._update_user()
+        self.status_label.configure(text="✅ Настройки сохранены", text_color=GREEN)
+
+    def _do_logout(self):
+        self.auth.logout()
+        self._clear_main()
+        self.current_version = None
+        self._show_auth_screen()
+
+    def _is_mc_running(self):
+        for p in psutil.process_iter(["name", "cmdline"]):
+            try:
+                name = p.info["name"].lower()
+                if name not in ("javaw.exe", "java.exe"):
+                    continue
+                cmd = " ".join(p.info["cmdline"] or []).lower()
+                if "-djava.library.path" in cmd and "minecraft" in cmd:
+                    return True
+            except (psutil.NoSuchProcess, psutil.AccessDenied):
+                pass
+        return False
+
+    @staticmethod
+    def _force_game_dir(cmd, game_dir):
+        out = []
+        i = 0
+        replaced = False
+        while i < len(cmd):
+            if cmd[i] == "--gameDir" and i + 1 < len(cmd):
+                out.append("--gameDir")
+                out.append(game_dir)
+                replaced = True
+                i += 2
+            else:
+                out.append(cmd[i])
+                i += 1
+        if not replaced:
+            out.append("--gameDir")
+            out.append(game_dir)
+        return out
+
+    def _launch(self):
+        if not self.current_version:
+            self.status_label.configure(text="❌ Выберите версию", text_color=RED_ACCENT)
+            return
+        if not self.auth.is_sub_active():
+            self._show_expired_subscription()
+            return
+        if self._is_mc_running():
+            self.status_label.configure(text="❌ Minecraft уже запущен", text_color=RED_ACCENT)
+            return
+
+        mc_dir = self.mc_dir
+        is_fabric = any(v == self.current_version and l == "fabric" for v, l in VERSIONS)
+        if is_fabric:
+            fabric_dir = Installer.find_fabric_dir(mc_dir, self.current_version)
+            if not fabric_dir:
+                self.status_label.configure(
+                    text=f"❌ Fabric {self.current_version} не установлен. Нажмите 'Установить'.",
+                    text_color=RED_ACCENT)
+                return
+            game_dir = Installer.game_dir_for_version(mc_dir, fabric_dir)
+            Installer.copy_mods_bundle(self.current_version, game_dir)
+            launch_id = fabric_dir
+        else:
+            game_dir = DEFAULT_GAME_DIR
+            launch_id = self.current_version
+
+        java_path = find_java_for_version(self.current_version)
+        bits = get_java_bitness(java_path)
+        requested_ram = int(self.settings.get("ram", 2048))
+        max_ram = RAM_MAX_MB_32 if bits == 32 else get_max_ram_for_java(java_path)
+
+        if requested_ram > max_ram:
+            self.status_label.configure(
+                text=f"⚠ Java {bits}-бит: ОЗУ урезано до {max_ram} MB",
+                text_color=YELLOW)
+
+        opts = self.auth.get_launch_options(self.current_version, requested_ram, game_dir)
+
+        try:
+            cmd = minecraft_launcher_lib.command.get_minecraft_command(
+                launch_id, mc_dir, opts)
+        except Exception as e:
+            self.status_label.configure(text=f"❌ Ошибка: {e}", text_color=RED_ACCENT)
+            return
+
+        cmd = self._force_game_dir(cmd, game_dir)
+
+        # Сохраняем последнюю игру
+        save_last_play(self.current_version)
+
+        ts = time.strftime("%Y-%m-%d_%H-%M-%S")
+        log_path = os.path.join(LOG_DIR, f"mc_{ts}.log")
+        try:
+            self._log_file = open(log_path, "w", encoding="utf-8", errors="ignore")
+        except Exception:
+            self._log_file = None
+
+        try:
+            if self._log_file:
+                self._mc_process = subprocess.Popen(cmd, cwd=game_dir,
+                                                    stdout=self._log_file,
+                                                    stderr=subprocess.STDOUT,
+                                                    stdin=subprocess.DEVNULL)
+            else:
+                self._mc_process = subprocess.Popen(cmd, cwd=game_dir,
+                                                    stdout=subprocess.DEVNULL,
+                                                    stderr=subprocess.DEVNULL,
+                                                    stdin=subprocess.DEVNULL)
+        except Exception as e:
+            self.status_label.configure(text=f"❌ {e}", text_color=RED_ACCENT)
+            if self._log_file:
+                self._log_file.close()
+            return
+
+        self._fade_out()
+        threading.Thread(target=self._watch, args=(log_path,), daemon=True).start()
+
+    def _watch(self, log_path):
+        rc = self._mc_process.wait()
+        if self._log_file:
+            try:
+                self._log_file.close()
+            except Exception:
+                pass
+        self.after(0, lambda: self._on_mc_closed(rc, log_path))
+
+    def _on_mc_closed(self, rc, log_path):
+        self._mc_process = None
+        self._fade_in()
+        if rc != 0:
+            tail = ""
+            try:
+                with open(log_path, "r", encoding="utf-8", errors="ignore") as f:
+                    tail = "".join(f.readlines()[-20:])
+            except Exception:
+                pass
+            hint = ""
+            if "Could not reserve enough space" in tail:
+                hint = ("\n\n💡 JVM не может выделить память. Уменьшите ОЗУ.")
+            self._show_crash(tail + hint, log_path)
+        else:
+            self.status_label.configure(text="✅ Игра закрыта", text_color=GREEN)
+
+    def _show_crash(self, tail, log_path):
+        w = ctk.CTkToplevel(self)
+        w.title("Краш Minecraft")
+        w.geometry("700x420")
+        w.configure(fg_color=BG_BLACK)
+        w.attributes("-topmost", True)
+        set_window_icon(w)
+        ctk.CTkLabel(w, text="❌ Minecraft завершился с ошибкой",
+                     font=_font(16, "bold"), text_color=RED_ACCENT).pack(pady=(18, 8))
+        box = ctk.CTkTextbox(w, fg_color=BG_CARD, text_color=WHITE,
+                             font=("Consolas", 11), border_color=BORDER, border_width=1)
+        box.pack(fill="both", expand=True, padx=20, pady=(0, 10))
+        box.insert("1.0", tail or "(лог пуст)")
+        box.configure(state="disabled")
+        ctk.CTkButton(w, text="Закрыть", fg_color=BG_CARD, hover_color=BG_HOVER,
+                      text_color=WHITE, border_width=1, border_color=BORDER,
+                      command=w.destroy).pack(pady=(0, 18))
+
+    def _fade_out(self):
+        a = self.attributes("-alpha")
+        if a > 0:
+            self.attributes("-alpha", max(0, a - 0.1))
+            self.after(15, self._fade_out)
+        else:
+            self.withdraw()
+
+    def _fade_in(self):
+        try:
+            self.deiconify()
+        except Exception:
+            pass
+        set_window_icon(self)
+        a = 0.0
+        self.attributes("-alpha", a)
+
+        def step():
+            nonlocal a
+            if a < 1.0:
+                a += 0.1
+                self.attributes("-alpha", min(1.0, a))
+                self.after(15, step)
+
+        step()
+
+
+# ---------- Запуск ----------
+if __name__ == "__main__":
+    try:
+        app = GeassLauncher()
+        app.withdraw()
+        set_window_icon(app)
+
+        def _on_splash_done():
+            try:
+                app.reveal_after_splash()
+            except Exception as e:
+                print(f"[SPLASH] reveal error: {e}")
+
+        _splash = SplashScreen(app, on_done=_on_splash_done, duration=4.0)
+        app.mainloop()
+    except Exception as e:
+        import traceback
+        show_fatal_error(
+            "Geass Launcher — критическая ошибка",
+            f"{type(e).__name__}: {e}\n\n{traceback.format_exc()}"
+        )
+        raise
