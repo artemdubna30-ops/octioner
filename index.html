@@ -59,6 +59,103 @@
         .screen.active { display: flex; animation: fadeIn 0.3s ease; }
         @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
 
+        /* ===== ЛЕНТА ВЫИГРЫШЕЙ ===== */
+        .win-ticker {
+            position: relative;
+            margin: 12px 0 4px;
+            height: 46px;
+            border-radius: 16px;
+            background: linear-gradient(90deg, rgba(123,97,255,0.18), rgba(0,230,118,0.10));
+            border: 1px solid var(--card-border);
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            box-shadow: inset 0 0 20px rgba(123,97,255,0.15);
+        }
+
+        .win-ticker::before,
+        .win-ticker::after {
+            content: "";
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            width: 40px;
+            z-index: 3;
+            pointer-events: none;
+        }
+        .win-ticker::before {
+            left: 0;
+            background: linear-gradient(90deg, var(--bg-color), transparent);
+        }
+        .win-ticker::after {
+            right: 0;
+            background: linear-gradient(270deg, var(--bg-color), transparent);
+        }
+
+        .win-ticker-track {
+            display: flex;
+            align-items: center;
+            gap: 22px;
+            white-space: nowrap;
+            will-change: transform;
+            animation: ticker-scroll 28s linear infinite;
+        }
+
+        @keyframes ticker-scroll {
+            from { transform: translateX(0); }
+            to   { transform: translateX(-50%); }
+        }
+
+        .win-ticker-item {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 13px;
+            font-weight: 700;
+            color: var(--text-color);
+            padding: 0 2px;
+            animation: ticker-pop 0.5s ease;
+        }
+
+        @keyframes ticker-pop {
+            0%   { opacity: 0; transform: scale(0.7) translateY(8px); }
+            100% { opacity: 1; transform: scale(1) translateY(0); }
+        }
+
+        .win-ticker-item img {
+            width: 22px;
+            height: 22px;
+            object-fit: contain;
+            filter: drop-shadow(0 0 6px rgba(255,193,7,0.6));
+        }
+
+        .win-ticker-item .win-nick {
+            color: var(--accent-purple);
+        }
+
+        .win-ticker-item .win-price {
+            color: var(--accent-yellow);
+        }
+
+        .win-ticker-item .win-badge {
+            font-size: 11px;
+            background: rgba(0,230,118,0.15);
+            color: var(--accent-green);
+            padding: 2px 7px;
+            border-radius: 999px;
+            border: 1px solid rgba(0,230,118,0.35);
+        }
+
+        /* Вспышка при новом выигрыше */
+        .win-ticker.flash {
+            animation: ticker-flash 0.8s ease;
+        }
+        @keyframes ticker-flash {
+            0%   { box-shadow: inset 0 0 20px rgba(123,97,255,0.15); }
+            40%  { box-shadow: inset 0 0 35px rgba(0,230,118,0.55); }
+            100% { box-shadow: inset 0 0 20px rgba(123,97,255,0.15); }
+        }
+
         .game-list { display: flex; flex-direction: column; gap: 12px; margin-top: 15px; }
         .game-card-big { background: linear-gradient(135deg, var(--card-bg), rgba(42, 42, 61, 0.6)); border-radius: 20px; padding: 20px; position: relative; border: 1px solid var(--card-border); display: flex; flex-direction: column; justify-content: center; cursor: pointer; min-height: 100px; overflow: hidden; }
         .game-card-big h3 { font-size: 22px; font-weight: 800; margin-bottom: 5px; z-index: 2; }
@@ -272,7 +369,7 @@
             <div class="register-subtitle">Введите ваш никнейм (например, KessIV)</div>
             <div class="register-error" id="register-error"></div>
             <input type="text" id="register-input" class="register-input" placeholder="Ваш ник" maxlength="20">
-            <button class="register-btn" onclick="registerUser()">Начать игру</button>
+            <button class="register-btn" onclick="registerUser()">Войти</button>
         </div>
     </div>
 
@@ -296,6 +393,12 @@
     </div>
 
     <div id="screen-menu" class="screen active">
+
+        <!-- ЛЕНТА ВЫИГРЫШЕЙ -->
+        <div class="win-ticker" id="win-ticker">
+            <div class="win-ticker-track" id="win-ticker-track"></div>
+        </div>
+
         <div class="game-list">
             <div class="game-card-big" onclick="switchTab('upgrade', document.querySelector('.nav-item[data-tab=menu]'))">
                 <h3>Апгрейд</h3>
@@ -601,43 +704,54 @@
 
         // --- API ---
         async function apiLoadByNick(nick) {
-            const res = await fetch(`${API_URL}/api/load`, {
-                method: 'POST',
-                headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({ nick: nick })
-            });
-            if (!res.ok) throw new Error('Load failed');
-            const data = await res.json();
-            balance = data.balance;
-            myInventory = data.inventory || [];
-            promoUsed = data.promoUsed || false;
-            renderInventory();
-            renderProfileGifts();
-            renderCraftInventory();
-            updateUI();
-        }
-
-        async function apiLoadByUserId(userId) {
-            const res = await fetch(`${API_URL}/api/load`, {
-                method: 'POST',
-                headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({ user_id: userId })
-            });
-            if (!res.ok) throw new Error('Load failed');
-            return await res.json();
+            try {
+                const res = await fetch(`${API_URL}/api/load`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ nick: nick })
+                });
+                if (!res.ok) throw new Error('Load failed');
+                const data = await res.json();
+                balance = data.balance;
+                myInventory = data.inventory || [];
+                promoUsed = data.promoUsed || false;
+                renderInventory();
+                renderProfileGifts();
+                renderCraftInventory();
+                updateUI();
+            } catch (e) {
+                console.warn('API недоступен, используем локальные данные:', e.message);
+                const savedBalance = localStorage.getItem(`aurora_balance_${nick}`);
+                balance = savedBalance ? parseInt(savedBalance) : 0;
+                const savedInv = localStorage.getItem(`aurora_inventory_${nick}`);
+                myInventory = savedInv ? JSON.parse(savedInv) : [];
+                const savedPromo = localStorage.getItem(`aurora_promo_${nick}`);
+                promoUsed = savedPromo === 'true';
+                renderInventory();
+                renderProfileGifts();
+                renderCraftInventory();
+                updateUI();
+            }
         }
 
         async function apiSave() {
             if (!currentUser) return;
-            await fetch(`${API_URL}/api/save`, {
-                method: 'POST',
-                headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({
-                    nick: currentUser,
-                    balance: balance,
-                    inventory: myInventory
-                })
-            });
+            localStorage.setItem(`aurora_balance_${currentUser}`, balance);
+            localStorage.setItem(`aurora_inventory_${currentUser}`, JSON.stringify(myInventory));
+            localStorage.setItem(`aurora_promo_${currentUser}`, promoUsed);
+            try {
+                await fetch(`${API_URL}/api/save`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({
+                        nick: currentUser,
+                        balance: balance,
+                        inventory: myInventory
+                    })
+                });
+            } catch (e) {
+                // Сервер недоступен — данные уже в localStorage
+            }
         }
 
         // --- РЕГИСТРАЦИЯ ---
@@ -645,48 +759,47 @@
             const input = document.getElementById('register-input');
             const errorEl = document.getElementById('register-error');
             const nick = input.value.trim();
-            
+
             errorEl.style.display = 'none';
-            
+
             if (nick.length < 2) {
                 errorEl.textContent = 'Ник должен быть не короче 2 символов';
                 errorEl.style.display = 'block';
                 return;
             }
-            
+
             const userId = tg.initDataUnsafe?.user?.id || null;
-            
+
             try {
                 const res = await fetch(`${API_URL}/api/register`, {
                     method: 'POST',
                     headers: {'Content-Type': 'application/json'},
                     body: JSON.stringify({ nick: nick, user_id: userId })
                 });
-                
+
                 if (!res.ok) {
                     const err = await res.json();
                     errorEl.textContent = err.detail || 'Такой ник уже используется';
                     errorEl.style.display = 'block';
                     return;
                 }
-                
-                currentUser = nick;
-                localStorage.setItem('aurora_current_user', nick);
-                if (userId) localStorage.setItem('aurora_user_id', String(userId));
-                
-                document.getElementById('register-modal').classList.add('hidden');
-                document.getElementById('user-name').textContent = nick;
-                document.getElementById('user-tag').textContent = `@${nick}`;
-                
-                if (nick === ADMIN_NICK) {
-                    document.getElementById('admin-btn').classList.add('active');
-                }
-                
-                await apiLoadByNick(nick);
             } catch (e) {
-                errorEl.textContent = 'Ошибка сети: ' + e.message;
-                errorEl.style.display = 'block';
+                console.warn('Сервер недоступен, вход локальный:', e.message);
             }
+
+            currentUser = nick;
+            localStorage.setItem('aurora_current_user', nick);
+            if (userId) localStorage.setItem('aurora_user_id', String(userId));
+
+            document.getElementById('register-modal').classList.add('hidden');
+            document.getElementById('user-name').textContent = nick;
+            document.getElementById('user-tag').textContent = `@${nick}`;
+
+            if (nick === ADMIN_NICK) {
+                document.getElementById('admin-btn').classList.add('active');
+            }
+
+            await apiLoadByNick(nick);
         }
 
         // --- АВТОЛОГИН ---
@@ -698,36 +811,39 @@
                 document.getElementById('user-name').textContent = savedUser;
                 document.getElementById('user-tag').textContent = `@${savedUser}`;
                 if (savedUser === ADMIN_NICK) document.getElementById('admin-btn').classList.add('active');
-                try {
-                    await apiLoadByNick(savedUser);
-                    return;
-                } catch (e) {
-                    console.warn('localStorage ник не найден на сервере');
-                }
+                await apiLoadByNick(savedUser);
+                return;
             }
-            
+
             const userId = tg.initDataUnsafe?.user?.id;
             if (userId) {
                 try {
-                    const data = await apiLoadByUserId(userId);
-                    currentUser = data.nick;
-                    localStorage.setItem('aurora_current_user', currentUser);
-                    document.getElementById('register-modal').classList.add('hidden');
-                    document.getElementById('user-name').textContent = currentUser;
-                    document.getElementById('user-tag').textContent = `@${currentUser}`;
-                    if (currentUser === ADMIN_NICK) document.getElementById('admin-btn').classList.add('active');
-                    balance = data.balance;
-                    myInventory = data.inventory || [];
-                    renderInventory();
-                    renderProfileGifts();
-                    renderCraftInventory();
-                    updateUI();
-                    return;
+                    const res = await fetch(`${API_URL}/api/load`, {
+                        method: 'POST',
+                        headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify({ user_id: userId })
+                    });
+                    if (res.ok) {
+                        const data = await res.json();
+                        currentUser = data.nick;
+                        localStorage.setItem('aurora_current_user', currentUser);
+                        document.getElementById('register-modal').classList.add('hidden');
+                        document.getElementById('user-name').textContent = currentUser;
+                        document.getElementById('user-tag').textContent = `@${currentUser}`;
+                        if (currentUser === ADMIN_NICK) document.getElementById('admin-btn').classList.add('active');
+                        balance = data.balance;
+                        myInventory = data.inventory || [];
+                        renderInventory();
+                        renderProfileGifts();
+                        renderCraftInventory();
+                        updateUI();
+                        return;
+                    }
                 } catch (e) {
-                    console.log('Пользователь ещё не зарегистрирован');
+                    console.log('Автологин по user_id не сработал');
                 }
             }
-            
+
             document.getElementById('register-modal').classList.remove('hidden');
         });
 
@@ -1036,6 +1152,7 @@
                         } else {
                             changeBalance(-selectedSourceItem.value);
                         }
+                        onRealWin(targetGift);
                         showResultModal(true, targetGift);
                     } else {
                         if (selectedSourceIndex !== -1) {
@@ -1219,6 +1336,7 @@
             saveInventory();
             updateCraftSlots();
             lastWonItem = resultGift;
+            onRealWin(resultGift);
             showResultModal(true, resultGift);
         }
 
@@ -1252,6 +1370,7 @@
         function adminGiveGift(gift) {
             myInventory.push({ ...gift, invId: Date.now() + Math.random() });
             saveInventory();
+            pushTickerWin(currentUser, gift);
             tg.showAlert(`🎁 Выдан ${gift.name}!`);
         }
 
@@ -1402,6 +1521,69 @@
             updateUI();
             apiSave();
         }
+
+        // ===== ЛЕНТА ВЫИГРЫШЕЙ =====
+        const tickerTrack = document.getElementById('win-ticker-track');
+        const tickerBox   = document.getElementById('win-ticker');
+        let tickerItems   = [];
+
+        const DEMO_NICKS = ['KessIV', 'Aurora', 'Nova', 'LuckyFox', 'StarLord', 'Mistik', 'Zephyr', 'Blaze', 'Orion', 'Vega'];
+
+        function makeTickerItem(nick, gift) {
+            return `
+                <div class="win-ticker-item">
+                    <img src="${gift.img}" alt="${gift.name}">
+                    <span class="win-nick">@${nick}</span>
+                    <span>выиграл</span>
+                    <span>${gift.name}</span>
+                    <span class="win-price">⭐ ${gift.value}</span>
+                    <span class="win-badge">NEW</span>
+                </div>
+            `;
+        }
+
+        function renderTicker() {
+            const html = tickerItems.map(i => makeTickerItem(i.nick, i.gift)).join('');
+            tickerTrack.innerHTML = html + html;
+        }
+
+        function pushTickerWin(nick, gift) {
+            tickerItems.push({ nick, gift });
+            if (tickerItems.length > 10) tickerItems.shift();
+            renderTicker();
+
+            tickerBox.classList.remove('flash');
+            void tickerBox.offsetWidth;
+            tickerBox.classList.add('flash');
+        }
+
+        function seedTicker() {
+            tickerItems = [];
+            const count = 6;
+            for (let i = 0; i < count; i++) {
+                const gift = GIFT_TYPES[Math.floor(Math.random() * GIFT_TYPES.length)];
+                const nick = DEMO_NICKS[Math.floor(Math.random() * DEMO_NICKS.length)];
+                tickerItems.push({ nick, gift });
+            }
+            renderTicker();
+        }
+
+        function startTickerStream() {
+            setInterval(() => {
+                if (document.hidden) return;
+                const gift = GIFT_TYPES[Math.floor(Math.random() * GIFT_TYPES.length)];
+                const nick = DEMO_NICKS[Math.floor(Math.random() * DEMO_NICKS.length)];
+                pushTickerWin(nick, gift);
+            }, 6000 + Math.random() * 6000);
+        }
+
+        function onRealWin(gift) {
+            if (!currentUser) return;
+            pushTickerWin(currentUser, gift);
+        }
+
+        seedTicker();
+        startTickerStream();
 
         initWheel();
     </script>
