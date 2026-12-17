@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>AuroraGift</title>
+    <link rel="icon" type="image/png" href="https://fotovssylku.ru/i/5dd43f3d-1a84-49b0-9a43-ca98d9b53878-%281%29.T8qWk">
     <style>
         :root {
             --bg-color: #0b0b12;
@@ -42,8 +43,15 @@
         .orb-2 { background: var(--accent-green); width: 250px; height: 250px; bottom: 50px; right: -100px; opacity: 0.15; }
 
         .header { display: flex; justify-content: space-between; align-items: center; padding: 10px 15px; position: sticky; top: 0; z-index: 10; background: rgba(11, 11, 18, 0.95); backdrop-filter: blur(15px); border-bottom: 1px solid rgba(255,255,255,0.05); }
-        .header-left { display: flex; align-items: center; gap: 5px; }
-        .logo-icon { font-size: 24px; color: var(--accent-purple); transform: rotate(-15deg); }
+        .header-left { display: flex; align-items: center; gap: 8px; }
+        .logo-icon {
+            width: 34px;
+            height: 34px;
+            border-radius: 10px;
+            object-fit: cover;
+            display: block;
+            box-shadow: 0 0 12px var(--accent-purple-glow);
+        }
         .logo-text { font-size: 20px; font-weight: 900; letter-spacing: 1px; line-height: 1; }
         .header-right { display: flex; align-items: center; gap: 8px; }
         .balance-container { display: flex; align-items: center; background: #1c1c28; border-radius: 20px; padding: 4px 6px 4px 12px; gap: 8px; border: 1px solid rgba(255,255,255,0.05); }
@@ -173,16 +181,19 @@
             display: flex;
             align-items: center;
             justify-content: center;
-            gap: 8px;
+            gap: 10px;
             font-size: 18px;
             font-weight: 900;
             margin-bottom: 12px;
             letter-spacing: 0.5px;
         }
         .aurora-alert-title .logo-mark {
-            font-size: 20px;
-            color: var(--accent-purple);
-            transform: rotate(-15deg);
+            width: 28px;
+            height: 28px;
+            border-radius: 8px;
+            object-fit: cover;
+            display: block;
+            box-shadow: 0 0 10px var(--accent-purple-glow);
         }
         .aurora-alert-title .brand {
             background: linear-gradient(90deg, #7b61ff, #00e676);
@@ -426,7 +437,7 @@
     <div class="aurora-alert-overlay" id="aurora-alert-overlay">
         <div class="aurora-alert-card">
             <div class="aurora-alert-title">
-                <span class="logo-mark">🌿</span>
+                <img class="logo-mark" src="https://fotovssylku.ru/i/5dd43f3d-1a84-49b0-9a43-ca98d9b53878-%281%29.T8qWk" alt="Aurora">
                 <span class="brand">AURORA GIFT</span>
             </div>
             <div class="aurora-alert-text" id="aurora-alert-text"></div>
@@ -446,7 +457,7 @@
 
     <div class="header">
         <div class="header-left">
-            <div class="logo-icon">🌿</div>
+            <img class="logo-icon" src="https://fotovssylku.ru/i/5dd43f3d-1a84-49b0-9a43-ca98d9b53878-%281%29.T8qWk" alt="Aurora">
             <div class="logo-text">Aurora<br>Gift</div>
         </div>
         <div class="header-right">
@@ -756,7 +767,6 @@
             } catch (e) {
                 console.warn('WebApp init error:', e);
             }
-            // Подменяем showAlert на кастомный, чтобы не показывать домен
             tg.showAlert = (msg) => showAuroraAlert(msg);
         } else {
             tg = {
