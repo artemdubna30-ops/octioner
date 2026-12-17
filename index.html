@@ -4,7 +4,6 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>AuroraGift</title>
-    <script src="https://telegram.org/js/telegram-web-app.js"></script>
     <style>
         :root {
             --bg-color: #0b0b12;
@@ -71,6 +70,7 @@
             display: flex;
             align-items: center;
             box-shadow: inset 0 0 20px rgba(123,97,255,0.15);
+            contain: layout paint;
         }
 
         .win-ticker::before,
@@ -98,12 +98,12 @@
             gap: 22px;
             white-space: nowrap;
             will-change: transform;
-            animation: ticker-scroll 28s linear infinite;
+            animation: ticker-scroll 40s linear infinite;
         }
 
         @keyframes ticker-scroll {
-            from { transform: translateX(0); }
-            to   { transform: translateX(-50%); }
+            from { transform: translate3d(0,0,0); }
+            to   { transform: translate3d(-50%,0,0); }
         }
 
         .win-ticker-item {
@@ -114,12 +114,7 @@
             font-weight: 700;
             color: var(--text-color);
             padding: 0 2px;
-            animation: ticker-pop 0.5s ease;
-        }
-
-        @keyframes ticker-pop {
-            0%   { opacity: 0; transform: scale(0.7) translateY(8px); }
-            100% { opacity: 1; transform: scale(1) translateY(0); }
+            flex-shrink: 0;
         }
 
         .win-ticker-item img {
@@ -129,14 +124,8 @@
             filter: drop-shadow(0 0 6px rgba(255,193,7,0.6));
         }
 
-        .win-ticker-item .win-nick {
-            color: var(--accent-purple);
-        }
-
-        .win-ticker-item .win-price {
-            color: var(--accent-yellow);
-        }
-
+        .win-ticker-item .win-nick { color: var(--accent-purple); }
+        .win-ticker-item .win-price { color: var(--accent-yellow); }
         .win-ticker-item .win-badge {
             font-size: 11px;
             background: rgba(0,230,118,0.15);
@@ -146,7 +135,6 @@
             border: 1px solid rgba(0,230,118,0.35);
         }
 
-        /* Вспышка при новом выигрыше */
         .win-ticker.flash {
             animation: ticker-flash 0.8s ease;
         }
@@ -284,6 +272,7 @@
             padding: 16px; border-radius: 14px; font-weight: 800; font-size: 16px; cursor: pointer;
             box-shadow: 0 4px 20px var(--accent-purple-glow);
         }
+        .register-btn:disabled { opacity: 0.6; cursor: not-allowed; }
         .register-error { color: var(--accent-red); font-size: 13px; margin-bottom: 10px; display: none; }
 
         .modal-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.85); backdrop-filter: blur(5px); z-index: 200; display: none; flex-direction: column; justify-content: flex-end; }
@@ -662,6 +651,26 @@
         const API_URL = "http://127.0.0.1:8000";
         const ADMIN_NICK = "KessIV";
 
+        // --- БЕЗОПАСНЫЙ TG (Mechagram / браузер) ---
+        // Mechagram может не предоставлять Telegram WebApp API — делаем заглушку,
+        // чтобы весь остальной код работал без ошибок.
+        let tg = window.Telegram?.WebApp || null;
+        if (tg) {
+            try {
+                if (typeof tg.expand === 'function') tg.expand();
+                tg.headerColor = '#0b0b12';
+                tg.backgroundColor = '#0b0b12';
+            } catch (e) {
+                console.warn('WebApp init error:', e);
+            }
+        } else {
+            tg = {
+                showAlert: (msg) => { try { alert(msg); } catch (_) { console.log(msg); } },
+                sendData: (data) => console.log('sendData:', data),
+                initDataUnsafe: {}
+            };
+        }
+
         // --- ГЛОБАЛЬНЫЕ ПЕРЕМЕННЫЕ ---
         let currentUser = null;
         let balance = 0;
@@ -696,20 +705,18 @@
             snowContainer.style.display = snowEnabled ? 'block' : 'none';
         }
 
-        // --- TELEGRAM ---
-        const tg = window.Telegram.WebApp;
-        tg.expand();
-        tg.headerColor = '#0b0b12';
-        tg.backgroundColor = '#0b0b12';
-
         // --- API ---
         async function apiLoadByNick(nick) {
             try {
+                const controller = new AbortController();
+                const timeoutId = setTimeout(() => controller.abort(), 3000);
                 const res = await fetch(`${API_URL}/api/load`, {
                     method: 'POST',
                     headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({ nick: nick })
+                    body: JSON.stringify({ nick: nick }),
+                    signal: controller.signal
                 });
+                clearTimeout(timeoutId);
                 if (!res.ok) throw new Error('Load failed');
                 const data = await res.json();
                 balance = data.balance;
@@ -740,6 +747,8 @@
             localStorage.setItem(`aurora_inventory_${currentUser}`, JSON.stringify(myInventory));
             localStorage.setItem(`aurora_promo_${currentUser}`, promoUsed);
             try {
+                const controller = new AbortController();
+                const timeoutId = setTimeout(() => controller.abort(), 2000);
                 await fetch(`${API_URL}/api/save`, {
                     method: 'POST',
                     headers: {'Content-Type': 'application/json'},
@@ -747,8 +756,10 @@
                         nick: currentUser,
                         balance: balance,
                         inventory: myInventory
-                    })
+                    }),
+                    signal: controller.signal
                 });
+                clearTimeout(timeoutId);
             } catch (e) {
                 // Сервер недоступен — данные уже в localStorage
             }
@@ -758,8 +769,11 @@
         async function registerUser() {
             const input = document.getElementById('register-input');
             const errorEl = document.getElementById('register-error');
-            const nick = input.value.trim();
+            const btn = document.querySelector('.register-btn');
 
+            if (!input || !errorEl) return;
+
+            const nick = input.value.trim();
             errorEl.style.display = 'none';
 
             if (nick.length < 2) {
@@ -768,19 +782,38 @@
                 return;
             }
 
-            const userId = tg.initDataUnsafe?.user?.id || null;
+            if (btn) {
+                btn.disabled = true;
+                btn.textContent = 'Вход...';
+            }
+
+            const userId = tg?.initDataUnsafe?.user?.id || null;
 
             try {
+                const controller = new AbortController();
+                const timeoutId = setTimeout(() => controller.abort(), 2500);
+
                 const res = await fetch(`${API_URL}/api/register`, {
                     method: 'POST',
                     headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({ nick: nick, user_id: userId })
+                    body: JSON.stringify({ nick: nick, user_id: userId }),
+                    signal: controller.signal
                 });
 
+                clearTimeout(timeoutId);
+
                 if (!res.ok) {
-                    const err = await res.json();
-                    errorEl.textContent = err.detail || 'Такой ник уже используется';
+                    let errMsg = 'Такой ник уже используется';
+                    try {
+                        const err = await res.json();
+                        errMsg = err.detail || errMsg;
+                    } catch (_) {}
+                    errorEl.textContent = errMsg;
                     errorEl.style.display = 'block';
+                    if (btn) {
+                        btn.disabled = false;
+                        btn.textContent = 'Войти';
+                    }
                     return;
                 }
             } catch (e) {
@@ -791,12 +824,21 @@
             localStorage.setItem('aurora_current_user', nick);
             if (userId) localStorage.setItem('aurora_user_id', String(userId));
 
-            document.getElementById('register-modal').classList.add('hidden');
-            document.getElementById('user-name').textContent = nick;
-            document.getElementById('user-tag').textContent = `@${nick}`;
+            const modal = document.getElementById('register-modal');
+            if (modal) modal.classList.add('hidden');
+            const nameEl = document.getElementById('user-name');
+            if (nameEl) nameEl.textContent = nick;
+            const tagEl = document.getElementById('user-tag');
+            if (tagEl) tagEl.textContent = `@${nick}`;
 
             if (nick === ADMIN_NICK) {
-                document.getElementById('admin-btn').classList.add('active');
+                const adminBtn = document.getElementById('admin-btn');
+                if (adminBtn) adminBtn.classList.add('active');
+            }
+
+            if (btn) {
+                btn.disabled = false;
+                btn.textContent = 'Войти';
             }
 
             await apiLoadByNick(nick);
@@ -815,14 +857,18 @@
                 return;
             }
 
-            const userId = tg.initDataUnsafe?.user?.id;
+            const userId = tg?.initDataUnsafe?.user?.id;
             if (userId) {
                 try {
+                    const controller = new AbortController();
+                    const timeoutId = setTimeout(() => controller.abort(), 2500);
                     const res = await fetch(`${API_URL}/api/load`, {
                         method: 'POST',
                         headers: {'Content-Type': 'application/json'},
-                        body: JSON.stringify({ user_id: userId })
+                        body: JSON.stringify({ user_id: userId }),
+                        signal: controller.signal
                     });
+                    clearTimeout(timeoutId);
                     if (res.ok) {
                         const data = await res.json();
                         currentUser = data.nick;
@@ -1522,35 +1568,49 @@
             apiSave();
         }
 
-        // ===== ЛЕНТА ВЫИГРЫШЕЙ =====
+        // ===== ЛЕНТА ВЫИГРЫШЕЙ (ОПТИМИЗИРОВАННАЯ) =====
         const tickerTrack = document.getElementById('win-ticker-track');
         const tickerBox   = document.getElementById('win-ticker');
         let tickerItems   = [];
+        let tickerPaused  = false;
 
         const DEMO_NICKS = ['KessIV', 'Aurora', 'Nova', 'LuckyFox', 'StarLord', 'Mistik', 'Zephyr', 'Blaze', 'Orion', 'Vega'];
 
-        function makeTickerItem(nick, gift) {
-            return `
-                <div class="win-ticker-item">
-                    <img src="${gift.img}" alt="${gift.name}">
-                    <span class="win-nick">@${nick}</span>
-                    <span>выиграл</span>
-                    <span>${gift.name}</span>
-                    <span class="win-price">⭐ ${gift.value}</span>
-                    <span class="win-badge">NEW</span>
-                </div>
+        function createTickerElement(nick, gift) {
+            const el = document.createElement('div');
+            el.className = 'win-ticker-item';
+            el.innerHTML = `
+                <img src="${gift.img}" alt="${gift.name}" loading="lazy">
+                <span class="win-nick">@${nick}</span>
+                <span>выиграл</span>
+                <span>${gift.name}</span>
+                <span class="win-price">⭐ ${gift.value}</span>
+                <span class="win-badge">NEW</span>
             `;
+            return el;
         }
 
         function renderTicker() {
-            const html = tickerItems.map(i => makeTickerItem(i.nick, i.gift)).join('');
-            tickerTrack.innerHTML = html + html;
+            const frag = document.createDocumentFragment();
+            tickerItems.forEach(i => frag.appendChild(createTickerElement(i.nick, i.gift)));
+            tickerItems.forEach(i => frag.appendChild(createTickerElement(i.nick, i.gift)));
+            tickerTrack.innerHTML = '';
+            tickerTrack.appendChild(frag);
         }
 
         function pushTickerWin(nick, gift) {
             tickerItems.push({ nick, gift });
             if (tickerItems.length > 10) tickerItems.shift();
-            renderTicker();
+
+            const el1 = createTickerElement(nick, gift);
+            const el2 = createTickerElement(nick, gift);
+            tickerTrack.appendChild(el1);
+            tickerTrack.appendChild(el2);
+
+            const maxNodes = tickerItems.length * 2;
+            while (tickerTrack.children.length > maxNodes) {
+                tickerTrack.removeChild(tickerTrack.firstChild);
+            }
 
             tickerBox.classList.remove('flash');
             void tickerBox.offsetWidth;
@@ -1559,7 +1619,7 @@
 
         function seedTicker() {
             tickerItems = [];
-            const count = 6;
+            const count = 5;
             for (let i = 0; i < count; i++) {
                 const gift = GIFT_TYPES[Math.floor(Math.random() * GIFT_TYPES.length)];
                 const nick = DEMO_NICKS[Math.floor(Math.random() * DEMO_NICKS.length)];
@@ -1569,12 +1629,18 @@
         }
 
         function startTickerStream() {
-            setInterval(() => {
-                if (document.hidden) return;
-                const gift = GIFT_TYPES[Math.floor(Math.random() * GIFT_TYPES.length)];
-                const nick = DEMO_NICKS[Math.floor(Math.random() * DEMO_NICKS.length)];
-                pushTickerWin(nick, gift);
-            }, 6000 + Math.random() * 6000);
+            function schedule() {
+                const delay = 12000 + Math.random() * 8000;
+                setTimeout(() => {
+                    if (!document.hidden && !tickerPaused) {
+                        const gift = GIFT_TYPES[Math.floor(Math.random() * GIFT_TYPES.length)];
+                        const nick = DEMO_NICKS[Math.floor(Math.random() * DEMO_NICKS.length)];
+                        pushTickerWin(nick, gift);
+                    }
+                    schedule();
+                }, delay);
+            }
+            schedule();
         }
 
         function onRealWin(gift) {
