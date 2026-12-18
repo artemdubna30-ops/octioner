@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>AuroraGift</title>
-    <link rel="icon" type="image/png" href="https://iimg.su/i/PbTiGB">
+    <link rel="icon" type="image/png" href="https://i.pinimg.com/originals/87/71/c6/8771c6a315f63d96049afab248a3f939.png">
     <style>
         :root {
             --bg-color: #0b0b12;
@@ -43,14 +43,15 @@
         .orb-2 { background: var(--accent-green); width: 250px; height: 250px; bottom: 50px; right: -100px; opacity: 0.15; }
 
         .header { display: flex; justify-content: space-between; align-items: center; padding: 10px 15px; position: sticky; top: 0; z-index: 10; background: rgba(11, 11, 18, 0.95); backdrop-filter: blur(15px); border-bottom: 1px solid rgba(255,255,255,0.05); }
-        .header-left { display: flex; align-items: center; gap: 8px; }
+        .header-left { display: flex; align-items: center; gap: 8px; cursor: pointer; }
         .logo-icon {
             width: 34px;
             height: 34px;
             border-radius: 10px;
-            object-fit: cover;
+            object-fit: contain;
             display: block;
-            box-shadow: 0 0 12px var(--accent-purple-glow);
+            background: transparent;
+            mix-blend-mode: screen;
         }
         .logo-text { font-size: 20px; font-weight: 900; letter-spacing: 1px; line-height: 1; }
         .header-right { display: flex; align-items: center; gap: 8px; }
@@ -191,9 +192,9 @@
             width: 28px;
             height: 28px;
             border-radius: 8px;
-            object-fit: cover;
+            object-fit: contain;
             display: block;
-            box-shadow: 0 0 10px var(--accent-purple-glow);
+            mix-blend-mode: screen;
         }
         .aurora-alert-title .brand {
             background: linear-gradient(90deg, #7b61ff, #00e676);
@@ -437,7 +438,7 @@
     <div class="aurora-alert-overlay" id="aurora-alert-overlay">
         <div class="aurora-alert-card">
             <div class="aurora-alert-title">
-                <img class="logo-mark" src="https://fotovssylku.ru/i/5dd43f3d-1a84-49b0-9a43-ca98d9b53878-%281%29.T8qWk" alt="Aurora">
+                <img class="logo-mark" src="https://i.pinimg.com/originals/87/71/c6/8771c6a315f63d96049afab248a3f939.png" alt="Aurora">
                 <span class="brand">AURORA GIFT</span>
             </div>
             <div class="aurora-alert-text" id="aurora-alert-text"></div>
@@ -456,8 +457,8 @@
     </div>
 
     <div class="header">
-        <div class="header-left">
-            <img class="logo-icon" src="https://fotovssylku.ru/i/5dd43f3d-1a84-49b0-9a43-ca98d9b53878-%281%29.T8qWk" alt="Aurora">
+        <div class="header-left" onclick="switchTab('menu', document.querySelector('.nav-item[data-tab=menu]'))">
+            <img class="logo-icon" src="https://i.pinimg.com/originals/87/71/c6/8771c6a315f63d96049afab248a3f939.png" alt="Aurora">
             <div class="logo-text">Aurora<br>Gift</div>
         </div>
         <div class="header-right">
@@ -476,7 +477,7 @@
 
     <div id="screen-menu" class="screen active">
 
-        <!-- ЛЕНТА ВЫИГРЫШЕЙ -->
+        <!-- ЛЕНТА ВЫИГРЫШЕЙ (только реальные выигрыши) -->
         <div class="win-ticker" id="win-ticker">
             <div class="win-ticker-track" id="win-ticker-track"></div>
         </div>
@@ -887,6 +888,15 @@
                 return;
             }
 
+            // Проверка: если этот ник уже сохранён в localStorage как занятый
+            const taken = localStorage.getItem('aurora_taken_nicks');
+            const takenList = taken ? JSON.parse(taken) : [];
+            if (takenList.includes(nick.toLowerCase())) {
+                errorEl.textContent = 'Данный ник уже используется';
+                errorEl.style.display = 'block';
+                return;
+            }
+
             if (btn) {
                 btn.disabled = true;
                 btn.textContent = 'Вход...';
@@ -908,7 +918,7 @@
                 clearTimeout(timeoutId);
 
                 if (!res.ok) {
-                    let errMsg = 'Такой ник уже используется';
+                    let errMsg = 'Данный ник уже используется';
                     try {
                         const err = await res.json();
                         errMsg = err.detail || errMsg;
@@ -923,6 +933,12 @@
                 }
             } catch (e) {
                 console.warn('Сервер недоступен, вход локальный:', e.message);
+            }
+
+            // Запоминаем ник как занятый
+            if (!takenList.includes(nick.toLowerCase())) {
+                takenList.push(nick.toLowerCase());
+                localStorage.setItem('aurora_taken_nicks', JSON.stringify(takenList));
             }
 
             currentUser = nick;
@@ -954,6 +970,13 @@
             const savedUser = localStorage.getItem('aurora_current_user');
             if (savedUser) {
                 currentUser = savedUser;
+                // Помечаем ник как занятый
+                const taken = localStorage.getItem('aurora_taken_nicks');
+                const takenList = taken ? JSON.parse(taken) : [];
+                if (!takenList.includes(savedUser.toLowerCase())) {
+                    takenList.push(savedUser.toLowerCase());
+                    localStorage.setItem('aurora_taken_nicks', JSON.stringify(takenList));
+                }
                 document.getElementById('register-modal').classList.add('hidden');
                 document.getElementById('user-name').textContent = savedUser;
                 document.getElementById('user-tag').textContent = `@${savedUser}`;
@@ -977,6 +1000,13 @@
                     if (res.ok) {
                         const data = await res.json();
                         currentUser = data.nick;
+                        // Помечаем ник как занятый
+                        const taken2 = localStorage.getItem('aurora_taken_nicks');
+                        const takenList2 = taken2 ? JSON.parse(taken2) : [];
+                        if (!takenList2.includes(currentUser.toLowerCase())) {
+                            takenList2.push(currentUser.toLowerCase());
+                            localStorage.setItem('aurora_taken_nicks', JSON.stringify(takenList2));
+                        }
                         localStorage.setItem('aurora_current_user', currentUser);
                         document.getElementById('register-modal').classList.add('hidden');
                         document.getElementById('user-name').textContent = currentUser;
@@ -1133,6 +1163,7 @@
                 promoUsed = true;
                 saveInventory();
                 closePromoModal();
+                onRealWin(randomNft);
                 tg.showAlert(`🎉 Промокод активирован! Вы получили NFT: ${randomNft.name} (⭐ ${randomNft.value})!`);
             } else {
                 tg.showAlert('Неверный промокод');
@@ -1457,14 +1488,20 @@
 
         function doCraft() {
             if (craftSelected.length !== 3) return;
+
+            // Считаем суммарную ценность выбранных подарков
             let totalValue = 0;
             craftSelected.forEach(index => {
-                totalValue += myInventory[index].value;
+                if (myInventory[index]) totalValue += myInventory[index].value;
             });
-            const sortedIndices = [...craftSelected].sort((a, b) => b - a);
+
+            // Удаляем ровно 3 выбранных предмета по индексам (с конца, чтобы не сбить индексы)
+            const sortedIndices = [...new Set(craftSelected)].sort((a, b) => b - a);
             sortedIndices.forEach(index => {
                 myInventory.splice(index, 1);
             });
+
+            // Выбираем ОДИН результат
             let resultGift;
             const isLucky = Math.random() < 0.5;
             if (isLucky) {
@@ -1482,6 +1519,7 @@
                     resultGift = GIFT_TYPES[Math.floor(Math.random() * GIFT_TYPES.length)];
                 }
             }
+
             myInventory.push({ ...resultGift, invId: Date.now() });
             craftSelected = [];
             saveInventory();
@@ -1609,12 +1647,12 @@
         function initWheel() {
             const wheel = document.getElementById('wheel');
             wheel.style.background = `conic-gradient(
-                var(--accent-red) 0deg 51.4deg, 
-                #111 51.4deg 102.8deg, 
-                var(--accent-red) 102.8deg 154.2deg, 
-                #111 154.2deg 205.6deg, 
-                var(--accent-red) 205.6deg 257deg, 
-                #111 257deg 308.4deg, 
+                var(--accent-red) 0deg 51.4deg,
+                #111 51.4deg 102.8deg,
+                var(--accent-red) 102.8deg 154.2deg,
+                #111 154.2deg 205.6deg,
+                var(--accent-red) 205.6deg 257deg,
+                #111 257deg 308.4deg,
                 var(--accent-green) 308.4deg 360deg
             )`;
         }
@@ -1673,13 +1711,10 @@
             apiSave();
         }
 
-        // ===== ЛЕНТА ВЫИГРЫШЕЙ (ОПТИМИЗИРОВАННАЯ) =====
+        // ===== ЛЕНТА ВЫИГРЫШЕЙ (ТОЛЬКО РЕАЛЬНЫЕ ВЫИГРЫШИ) =====
         const tickerTrack = document.getElementById('win-ticker-track');
         const tickerBox   = document.getElementById('win-ticker');
         let tickerItems   = [];
-        let tickerPaused  = false;
-
-        const DEMO_NICKS = ['KessIV', 'Aurora', 'Nova', 'LuckyFox', 'StarLord', 'Mistik', 'Zephyr', 'Blaze', 'Orion', 'Vega'];
 
         function createTickerElement(nick, gift) {
             const el = document.createElement('div');
@@ -1707,14 +1742,18 @@
             tickerItems.push({ nick, gift });
             if (tickerItems.length > 10) tickerItems.shift();
 
-            const el1 = createTickerElement(nick, gift);
-            const el2 = createTickerElement(nick, gift);
-            tickerTrack.appendChild(el1);
-            tickerTrack.appendChild(el2);
+            if (tickerTrack.children.length === 0) {
+                renderTicker();
+            } else {
+                const el1 = createTickerElement(nick, gift);
+                const el2 = createTickerElement(nick, gift);
+                tickerTrack.appendChild(el1);
+                tickerTrack.appendChild(el2);
 
-            const maxNodes = tickerItems.length * 2;
-            while (tickerTrack.children.length > maxNodes) {
-                tickerTrack.removeChild(tickerTrack.firstChild);
+                const maxNodes = tickerItems.length * 2;
+                while (tickerTrack.children.length > maxNodes) {
+                    tickerTrack.removeChild(tickerTrack.firstChild);
+                }
             }
 
             tickerBox.classList.remove('flash');
@@ -1722,39 +1761,12 @@
             tickerBox.classList.add('flash');
         }
 
-        function seedTicker() {
-            tickerItems = [];
-            const count = 5;
-            for (let i = 0; i < count; i++) {
-                const gift = GIFT_TYPES[Math.floor(Math.random() * GIFT_TYPES.length)];
-                const nick = DEMO_NICKS[Math.floor(Math.random() * DEMO_NICKS.length)];
-                tickerItems.push({ nick, gift });
-            }
-            renderTicker();
-        }
-
-        function startTickerStream() {
-            function schedule() {
-                const delay = 12000 + Math.random() * 8000;
-                setTimeout(() => {
-                    if (!document.hidden && !tickerPaused) {
-                        const gift = GIFT_TYPES[Math.floor(Math.random() * GIFT_TYPES.length)];
-                        const nick = DEMO_NICKS[Math.floor(Math.random() * DEMO_NICKS.length)];
-                        pushTickerWin(nick, gift);
-                    }
-                    schedule();
-                }, delay);
-            }
-            schedule();
-        }
-
         function onRealWin(gift) {
             if (!currentUser) return;
             pushTickerWin(currentUser, gift);
         }
 
-        seedTicker();
-        startTickerStream();
+        renderTicker();
 
         initWheel();
     </script>
