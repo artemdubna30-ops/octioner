@@ -34,6 +34,123 @@
             z-index: 1;
         }
 
+        /* ===== ЭКРАН ЗАГРУЗКИ ===== */
+        #loading-screen {
+            position: fixed;
+            inset: 0;
+            background: var(--bg-color);
+            z-index: 10000;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 24px;
+            transition: opacity 0.5s ease, visibility 0.5s ease;
+        }
+        #loading-screen.hidden {
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
+        }
+        .loading-logo {
+            width: 90px;
+            height: 90px;
+            object-fit: contain;
+            mix-blend-mode: screen;
+            animation: loadingPulse 1.6s ease-in-out infinite;
+            filter: drop-shadow(0 0 25px var(--accent-purple-glow));
+        }
+        @keyframes loadingPulse {
+            0%,100% { transform: scale(1); opacity: 0.85; }
+            50% { transform: scale(1.08); opacity: 1; }
+        }
+        .loading-title {
+            font-size: 26px;
+            font-weight: 900;
+            letter-spacing: 2px;
+            background: linear-gradient(90deg, #7b61ff, #00e676);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+        }
+        .loading-bar {
+            width: 200px;
+            height: 4px;
+            border-radius: 999px;
+            background: rgba(255,255,255,0.08);
+            overflow: hidden;
+        }
+        .loading-bar-fill {
+            height: 100%;
+            width: 0%;
+            background: linear-gradient(90deg, #7b61ff, #00e676);
+            border-radius: 999px;
+            transition: width 0.3s ease;
+            box-shadow: 0 0 12px var(--accent-purple-glow);
+        }
+        .loading-text {
+            font-size: 12px;
+            color: var(--text-muted);
+            font-weight: 600;
+            letter-spacing: 1px;
+        }
+
+        /* ===== ТОСТЫ ===== */
+        #toast-container {
+            position: fixed;
+            top: 70px;
+            left: 0;
+            right: 0;
+            z-index: 10001;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 10px;
+            pointer-events: none;
+            padding: 0 15px;
+        }
+        .toast {
+            background: #1c1c28;
+            border: 1px solid var(--card-border);
+            border-radius: 16px;
+            padding: 13px 18px;
+            font-size: 14px;
+            font-weight: 700;
+            color: var(--text-color);
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            max-width: 340px;
+            width: 100%;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            animation: toastIn 0.35s cubic-bezier(0.15, 0.8, 0.2, 1);
+            pointer-events: auto;
+            word-break: break-word;
+        }
+        .toast.out { animation: toastOut 0.3s ease forwards; }
+        .toast.success { border-color: rgba(0,230,118,0.5); box-shadow: 0 10px 30px rgba(0,0,0,0.5), 0 0 20px rgba(0,230,118,0.2); }
+        .toast.error { border-color: rgba(255,61,0,0.5); box-shadow: 0 10px 30px rgba(0,0,0,0.5), 0 0 20px rgba(255,61,0,0.2); }
+        .toast.info { border-color: rgba(123,97,255,0.5); box-shadow: 0 10px 30px rgba(0,0,0,0.5), 0 0 20px rgba(123,97,255,0.2); }
+        .toast-icon { font-size: 18px; flex-shrink: 0; }
+        @keyframes toastIn {
+            from { opacity: 0; transform: translateY(-20px) scale(0.95); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        @keyframes toastOut {
+            from { opacity: 1; transform: translateY(0) scale(1); }
+            to { opacity: 0; transform: translateY(-15px) scale(0.95); }
+        }
+
+        /* ===== КОНФЕТТИ ===== */
+        #confetti-canvas {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 9998;
+        }
+
         #snow-container { position: fixed; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; overflow: hidden; }
         .snowflake { position: absolute; top: -10px; background: white; border-radius: 50%; opacity: 0.6; animation: fall linear infinite; box-shadow: 0 0 8px 2px rgba(255,255,255,0.3); }
         @keyframes fall { to { transform: translateY(110vh); } }
@@ -60,14 +177,13 @@
         .balance-val span { color: var(--accent-yellow); }
         .balance-arrow { font-size: 10px; color: var(--text-muted); }
         .btn-plus { width: 24px; height: 24px; border-radius: 50%; background: var(--accent-purple); display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 16px; cursor: pointer; }
-        .icon-btn { width: 36px; height: 36px; border-radius: 50%; background: #1c1c28; display: flex; align-items: center; justify-content: center; font-size: 18px; border: 1px solid rgba(255,255,255,0.05); cursor: pointer; }
+        .icon-btn { width: 36px; height: 36px; border-radius: 50%; background: #1c1c28; display: flex; align-items: center; justify-content: center; font-size: 18px; border: 1px solid rgba(255,255,255,0.05); cursor: pointer; overflow: hidden; }
         .icon-btn.avatar img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
 
         .screen { display: none; flex: 1; flex-direction: column; padding: 0 15px; position: relative; z-index: 2; }
         .screen.active { display: flex; animation: fadeIn 0.3s ease; }
         @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
 
-        /* ===== ЛЕНТА ВЫИГРЫШЕЙ ===== */
         .win-ticker {
             position: relative;
             margin: 12px 0 4px;
@@ -81,7 +197,6 @@
             box-shadow: inset 0 0 20px rgba(123,97,255,0.15);
             contain: layout paint;
         }
-
         .win-ticker::before,
         .win-ticker::after {
             content: "";
@@ -92,15 +207,8 @@
             z-index: 3;
             pointer-events: none;
         }
-        .win-ticker::before {
-            left: 0;
-            background: linear-gradient(90deg, var(--bg-color), transparent);
-        }
-        .win-ticker::after {
-            right: 0;
-            background: linear-gradient(270deg, var(--bg-color), transparent);
-        }
-
+        .win-ticker::before { left: 0; background: linear-gradient(90deg, var(--bg-color), transparent); }
+        .win-ticker::after { right: 0; background: linear-gradient(270deg, var(--bg-color), transparent); }
         .win-ticker-track {
             display: flex;
             align-items: center;
@@ -109,12 +217,10 @@
             will-change: transform;
             animation: ticker-scroll 40s linear infinite;
         }
-
         @keyframes ticker-scroll {
             from { transform: translate3d(0,0,0); }
             to   { transform: translate3d(-50%,0,0); }
         }
-
         .win-ticker-item {
             display: inline-flex;
             align-items: center;
@@ -125,14 +231,12 @@
             padding: 0 2px;
             flex-shrink: 0;
         }
-
         .win-ticker-item img {
             width: 22px;
             height: 22px;
             object-fit: contain;
             filter: drop-shadow(0 0 6px rgba(255,193,7,0.6));
         }
-
         .win-ticker-item .win-nick { color: var(--accent-purple); }
         .win-ticker-item .win-price { color: var(--accent-yellow); }
         .win-ticker-item .win-badge {
@@ -143,10 +247,7 @@
             border-radius: 999px;
             border: 1px solid rgba(0,230,118,0.35);
         }
-
-        .win-ticker.flash {
-            animation: ticker-flash 0.8s ease;
-        }
+        .win-ticker.flash { animation: ticker-flash 0.8s ease; }
         @keyframes ticker-flash {
             0%   { box-shadow: inset 0 0 20px rgba(123,97,255,0.15); }
             40%  { box-shadow: inset 0 0 35px rgba(0,230,118,0.55); }
@@ -166,7 +267,6 @@
             padding: 20px;
         }
         .aurora-alert-overlay.active { display: flex; animation: fadeIn 0.2s ease; }
-
         .aurora-alert-card {
             background: #1c1c28;
             border-radius: 24px;
@@ -177,7 +277,6 @@
             box-shadow: 0 10px 40px rgba(0,0,0,0.6), 0 0 30px rgba(123,97,255,0.15);
             text-align: center;
         }
-
         .aurora-alert-title {
             font-size: 18px;
             font-weight: 900;
@@ -190,7 +289,6 @@
             background-clip: text;
             color: transparent;
         }
-
         .aurora-alert-text {
             font-size: 15px;
             font-weight: 600;
@@ -200,7 +298,6 @@
             white-space: pre-wrap;
             word-break: break-word;
         }
-
         .aurora-alert-btn {
             background: var(--accent-purple);
             color: white;
@@ -221,7 +318,6 @@
 
         .decor-icon { position: absolute; right: 15px; top: 50%; transform: translateY(-50%); width: 50px; height: 50px; object-fit: contain; filter: drop-shadow(0 0 10px rgba(255,255,255,0.2)); }
         .decor-icon.rocket { filter: drop-shadow(0 0 10px rgba(255, 100, 0, 0.5)) invert(1) sepia(1) saturate(5) hue-rotate(-20deg); }
-        .decor-icon.bomb { filter: drop-shadow(0 0 10px rgba(255, 0, 0, 0.5)) invert(1) sepia(1) saturate(5) hue-rotate(-40deg); }
         .decor-icon.crash-ico { filter: drop-shadow(0 0 10px rgba(0,230,118,0.5)) invert(1) sepia(1) saturate(5) hue-rotate(80deg); }
 
         .upgrade-wrapper { background: var(--card-bg); border-radius: 24px; padding: 20px; margin-top: 15px; border: 1px solid var(--card-border); position: relative; }
@@ -230,18 +326,14 @@
         .upgrade-stat-value { font-size: 28px; font-weight: 900; }
         .upgrade-stat-value.chance { color: var(--accent-green); }
         .upgrade-stat-label { font-size: 12px; color: var(--text-muted); font-weight: 600; }
-
         .upgrade-circle-container { position: relative; width: 160px; height: 160px; display: flex; align-items: center; justify-content: center; margin: 0 10px; }
         .upgrade-svg { position: absolute; top: 0; left: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
         .upgrade-circle-bg { fill: none; stroke: #1c1c28; stroke-width: 8; }
         .upgrade-circle-success { fill: none; stroke: var(--accent-green); stroke-width: 8; stroke-linecap: butt; transition: stroke-dasharray 0.3s ease; }
-
         .upgrade-arrow-wrapper { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 5; }
         .upgrade-arrow { position: absolute; top: -12px; left: 50%; transform: translateX(-50%); border-left: 10px solid transparent; border-right: 10px solid transparent; border-top: 18px solid var(--accent-yellow); filter: drop-shadow(0 0 5px rgba(255, 193, 7, 0.8)); }
-
         .upgrade-center-icon { width: 80px; height: 80px; z-index: 2; display: flex; align-items: center; justify-content: center; }
         .upgrade-center-icon img { max-width: 100%; max-height: 100%; object-fit: contain; filter: drop-shadow(0 0 10px rgba(255,255,255,0.2)); }
-
         .upgrade-bet-section { display: flex; gap: 10px; margin-bottom: 20px; align-items: center; }
         .upgrade-bet-box { flex: 1; background: var(--card-bg); border-radius: 16px; padding: 12px; border: 1px solid var(--card-border); display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; min-height: 80px; cursor: pointer; }
         .upgrade-bet-label { font-size: 11px; color: var(--text-muted); position: absolute; top: 8px; left: 12px; }
@@ -250,14 +342,11 @@
         .upgrade-bet-content .name { font-size: 14px; font-weight: 700; }
         .upgrade-bet-content .value { font-size: 12px; color: var(--accent-yellow); font-weight: 600; }
         .upgrade-arrow-right { color: var(--text-muted); font-size: 20px; }
-
         .upgrade-target-selector { display: flex; gap: 10px; margin-bottom: 20px; }
         .upgrade-target-btn { flex: 1; background: var(--card-bg); border: 1px solid var(--card-border); color: white; padding: 12px 0; border-radius: 12px; font-weight: 700; font-size: 14px; cursor: pointer; text-align: center; }
-
         .upgrade-mults { display: flex; gap: 8px; margin-bottom: 25px; }
         .upgrade-mult-btn { flex: 1; background: var(--card-bg); border: 1px solid var(--card-border); color: white; padding: 12px 0; border-radius: 12px; font-weight: 700; font-size: 14px; cursor: pointer; }
         .upgrade-mult-btn.active { background: var(--accent-purple); border-color: var(--accent-purple); box-shadow: 0 0 15px var(--accent-purple-glow); }
-
         .upgrade-action-btn { background: var(--accent-purple); color: white; border: none; padding: 16px; border-radius: 16px; font-size: 16px; font-weight: 700; width: 100%; cursor: pointer; box-shadow: 0 4px 20px var(--accent-purple-glow); }
         .upgrade-action-btn:disabled { background: #2a2a3d; color: var(--text-muted); box-shadow: none; cursor: not-allowed; }
 
@@ -269,7 +358,6 @@
         .inv-price { background: rgba(0,0,0,0.5); border-radius: 8px; padding: 4px 0; display: flex; align-items: center; justify-content: center; gap: 4px; font-size: 12px; font-weight: 700; flex-shrink: 0; width: 100%; }
         .inv-price span { color: var(--accent-yellow); }
         .inv-empty { grid-column: span 3; font-size: 13px; color: var(--text-muted); padding: 20px 0; text-align: center; }
-
         .inv-card.stars-slot { background: rgba(255, 193, 7, 0.1); border-color: rgba(255, 193, 7, 0.3); }
         .inv-card.stars-slot img { filter: drop-shadow(0 0 10px rgba(255, 193, 7, 0.5)); }
         .inv-card.stars-slot .inv-price { background: rgba(255, 193, 7, 0.2); color: white; }
@@ -288,22 +376,18 @@
         .avatar-big img { width: 100%; height: 100%; object-fit: cover; }
         .profile-name { font-size: 20px; font-weight: 800; }
         .profile-tag { font-size: 14px; color: var(--accent-purple); margin-bottom: 15px; font-weight: 600; }
-
         .profile-stats-row { display: flex; justify-content: space-around; margin: 20px 0; padding: 15px 0; border-top: 1px solid var(--card-border); border-bottom: 1px solid var(--card-border); }
         .profile-stat { display: flex; flex-direction: column; align-items: center; }
         .profile-stat-value { font-size: 20px; font-weight: 900; color: var(--accent-yellow); }
         .profile-stat-label { font-size: 12px; color: var(--text-muted); margin-top: 5px; }
-
         .profile-balance-value { font-size: 40px; font-weight: 900; display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 20px; }
         .profile-balance-value span { color: var(--accent-yellow); text-shadow: 0 0 15px rgba(255, 193, 7, 0.4); }
-
         .profile-actions { display: flex; flex-direction: column; gap: 10px; }
         .btn-deposit { width: 100%; background: var(--accent-purple); color: white; border: none; padding: 16px; border-radius: 14px; font-weight: 700; font-size: 15px; cursor: pointer; box-shadow: 0 4px 15px var(--accent-purple-glow); }
         .btn-withdraw { width: 100%; background: rgba(255,255,255,0.05); color: white; border: 1px solid var(--card-border); padding: 16px; border-radius: 14px; font-weight: 700; font-size: 15px; cursor: pointer; }
         .btn-promo { width: 100%; background: transparent; color: var(--accent-yellow); border: 1px dashed var(--accent-yellow); padding: 16px; border-radius: 14px; font-weight: 700; font-size: 15px; cursor: pointer; }
         .btn-admin-panel { width: 100%; background: transparent; color: #ff3d00; border: 1px dashed #ff3d00; padding: 16px; border-radius: 14px; font-weight: 700; font-size: 15px; cursor: pointer; display: none; }
         .btn-admin-panel.active { display: block; }
-
         .profile-gifts-title { font-size: 18px; font-weight: 800; margin: 20px 0 10px 0; text-align: left; display: flex; align-items: center; gap: 8px; }
         .profile-gifts-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 20px; }
         .gift-item-card { background: var(--card-bg); border-radius: 16px; padding: 10px; display: flex; flex-direction: column; align-items: center; border: 1px solid var(--card-border); position: relative; height: 110px; justify-content: space-between; transition: 0.2s; }
@@ -391,23 +475,6 @@
         .result-btn-upgrade { background: rgba(255,255,255,0.1); color: white; border: 1px solid var(--card-border); padding: 16px; border-radius: 14px; font-weight: 800; font-size: 16px; cursor: pointer; }
         .result-btn-close { background: transparent; color: var(--text-muted); border: none; padding: 16px; font-weight: 700; cursor: pointer; }
 
-        .mines-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-bottom: 20px; }
-        .cell { aspect-ratio: 1; background: rgba(255,255,255,0.05); border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 22px; border: 1px solid var(--card-border); cursor: pointer; }
-        .cell.opened { background: rgba(123, 97, 255, 0.2); border-color: transparent; pointer-events: none; }
-        .cell.mine { background: rgba(255, 61, 0, 0.8); }
-
-        .roulette-wheel-wrapper { position: relative; width: 260px; height: 260px; margin: 0 auto 30px; border-radius: 50%; background: #1c1c28; padding: 10px; box-shadow: 0 0 30px rgba(0,0,0,0.8); }
-        .wheel-pointer { position: absolute; top: -15px; left: 50%; transform: translateX(-50%); border-left: 12px solid transparent; border-right: 12px solid transparent; border-top: 24px solid var(--accent-yellow); z-index: 5; }
-        .wheel-inner { width: 100%; height: 100%; border-radius: 50%; position: relative; overflow: hidden; transition: transform 4s cubic-bezier(0.15, 0.8, 0.2, 1); }
-        .wheel-center { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 50px; height: 50px; background: var(--bg-color); border-radius: 50%; border: 4px solid #2a2a3d; z-index: 2; }
-        .bet-buttons { display: flex; gap: 10px; width: 100%; }
-        .bet-btn { flex: 1; padding: 16px 0; border-radius: 14px; border: none; font-weight: 800; color: white; cursor: pointer; font-size: 14px; }
-        .bet-btn.red { background: var(--accent-red); }
-        .bet-btn.black { background: #222; border: 1px solid #444; }
-        .bet-btn.green { background: var(--accent-green); color: #000; }
-        .action-btn { background: rgba(255,255,255,0.05); color: var(--text-muted); border: none; padding: 18px; border-radius: 16px; font-size: 16px; font-weight: 700; width: 100%; margin-top: auto; }
-        .action-btn.ready { background: var(--accent-purple); color: white; }
-
         .promo-modal { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.85); backdrop-filter: blur(5px); z-index: 400; display: none; flex-direction: column; align-items: center; justify-content: center; padding: 20px; }
         .promo-modal.active { display: flex; animation: fadeIn 0.2s ease; }
         .promo-card { background: #1c1c28; border-radius: 24px; padding: 20px; width: 100%; max-width: 340px; border: 1px solid var(--card-border); }
@@ -417,247 +484,64 @@
         .promo-btn { background: var(--accent-yellow); color: #000; border: none; padding: 14px 20px; border-radius: 12px; font-weight: 800; font-size: 15px; cursor: pointer; }
 
         /* ===== CRASH GAME ===== */
-        .crash-wrapper {
-            background: var(--card-bg);
-            border-radius: 24px;
-            padding: 16px;
-            margin-top: 15px;
-            border: 1px solid var(--card-border);
-            position: relative;
-            overflow: hidden;
-        }
-
-        .crash-history {
-            display: flex;
-            gap: 8px;
-            overflow-x: auto;
-            padding-bottom: 10px;
-            margin-bottom: 12px;
-            scrollbar-width: none;
-        }
+        .crash-wrapper { background: var(--card-bg); border-radius: 24px; padding: 16px; margin-top: 15px; border: 1px solid var(--card-border); position: relative; overflow: hidden; }
+        .crash-history { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 10px; margin-bottom: 12px; scrollbar-width: none; }
         .crash-history::-webkit-scrollbar { display: none; }
-
-        .crash-history-item {
-            flex-shrink: 0;
-            padding: 6px 12px;
-            border-radius: 999px;
-            font-size: 13px;
-            font-weight: 800;
-            background: rgba(255,255,255,0.05);
-            border: 1px solid var(--card-border);
-            color: var(--text-muted);
-            transition: 0.2s;
-        }
+        .crash-history-item { flex-shrink: 0; padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 800; background: rgba(255,255,255,0.05); border: 1px solid var(--card-border); color: var(--text-muted); transition: 0.2s; }
         .crash-history-item.low { color: var(--accent-red); border-color: rgba(255,61,0,0.4); background: rgba(255,61,0,0.08); }
         .crash-history-item.mid { color: var(--accent-yellow); border-color: rgba(255,193,7,0.4); background: rgba(255,193,7,0.08); }
         .crash-history-item.high { color: var(--accent-green); border-color: rgba(0,230,118,0.4); background: rgba(0,230,118,0.08); box-shadow: 0 0 12px rgba(0,230,118,0.25); }
-
-        .crash-graph-box {
-            position: relative;
-            height: 220px;
-            border-radius: 18px;
-            background: radial-gradient(circle at 30% 20%, rgba(123,97,255,0.12), transparent 60%), #12121c;
-            border: 1px solid var(--card-border);
-            overflow: hidden;
-            margin-bottom: 16px;
-        }
-
-        .crash-graph-box::before {
-            content: "";
-            position: absolute;
-            inset: 0;
-            background-image:
-                linear-gradient(rgba(255,255,255,0.04) 1px, transparent 1px),
-                linear-gradient(90deg, rgba(255,255,255,0.04) 1px, transparent 1px);
-            background-size: 28px 28px;
-            pointer-events: none;
-        }
-
-        .crash-svg {
-            position: absolute;
-            inset: 0;
-            width: 100%;
-            height: 100%;
-            overflow: visible;
-        }
-
-        .crash-path {
-            fill: none;
-            stroke: var(--accent-purple);
-            stroke-width: 3;
-            stroke-linecap: round;
-            stroke-linejoin: round;
-            filter: drop-shadow(0 0 6px var(--accent-purple-glow));
-            transition: stroke 0.3s;
-        }
-
-        .crash-path.crashed {
-            stroke: var(--accent-red);
-            filter: drop-shadow(0 0 8px rgba(255,61,0,0.7));
-        }
-
-        .crash-area {
-            fill: url(#crashGradient);
-            opacity: 0.5;
-        }
-
-        .crash-multiplier {
-            position: absolute;
-            top: 50%;
-            left: 50%;
-            transform: translate(-50%, -50%);
-            font-size: 46px;
-            font-weight: 900;
-            letter-spacing: -1px;
-            z-index: 3;
-            text-shadow: 0 0 25px rgba(123,97,255,0.6);
-            transition: color 0.2s, transform 0.2s;
-            pointer-events: none;
-        }
-        .crash-multiplier.crashed {
-            color: var(--accent-red);
-            text-shadow: 0 0 25px rgba(255,61,0,0.8);
-            animation: crashShake 0.4s ease;
-        }
-        .crash-multiplier.won {
-            color: var(--accent-green);
-            text-shadow: 0 0 25px rgba(0,230,118,0.7);
-        }
+        .crash-graph-box { position: relative; height: 220px; border-radius: 18px; background: radial-gradient(circle at 30% 20%, rgba(123,97,255,0.12), transparent 60%), #12121c; border: 1px solid var(--card-border); overflow: hidden; margin-bottom: 16px; }
+        .crash-graph-box::before { content: ""; position: absolute; inset: 0; background-image: linear-gradient(rgba(255,255,255,0.04) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.04) 1px, transparent 1px); background-size: 28px 28px; pointer-events: none; }
+        .crash-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+        .crash-path { fill: none; stroke: var(--accent-purple); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 6px var(--accent-purple-glow)); transition: stroke 0.3s; }
+        .crash-path.crashed { stroke: var(--accent-red); filter: drop-shadow(0 0 8px rgba(255,61,0,0.7)); }
+        .crash-area { fill: url(#crashGradient); opacity: 0.5; }
+        .crash-multiplier { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 46px; font-weight: 900; letter-spacing: -1px; z-index: 3; text-shadow: 0 0 25px rgba(123,97,255,0.6); transition: color 0.2s, transform 0.2s; pointer-events: none; }
+        .crash-multiplier.crashed { color: var(--accent-red); text-shadow: 0 0 25px rgba(255,61,0,0.8); animation: crashShake 0.4s ease; }
+        .crash-multiplier.won { color: var(--accent-green); text-shadow: 0 0 25px rgba(0,230,118,0.7); }
         @keyframes crashShake {
             0%,100% { transform: translate(-50%, -50%) scale(1); }
             25% { transform: translate(-52%, -50%) scale(1.08) rotate(-2deg); }
             75% { transform: translate(-48%, -50%) scale(1.08) rotate(2deg); }
         }
-
-        .crash-status {
-            text-align: center;
-            font-size: 13px;
-            font-weight: 700;
-            color: var(--text-muted);
-            margin-bottom: 12px;
-            min-height: 18px;
-        }
-
-        .crash-controls {
-            display: flex;
-            gap: 10px;
-            margin-bottom: 12px;
-        }
-
-        .crash-bet-box {
-            flex: 1;
-            background: rgba(0,0,0,0.25);
-            border: 1px solid var(--card-border);
-            border-radius: 14px;
-            padding: 10px 12px;
-            cursor: pointer;
-            display: flex;
-            flex-direction: column;
-            gap: 3px;
-        }
+        .crash-status { text-align: center; font-size: 13px; font-weight: 700; color: var(--text-muted); margin-bottom: 12px; min-height: 18px; }
+        .crash-controls { display: flex; gap: 10px; margin-bottom: 12px; }
+        .crash-bet-box { flex: 1; background: rgba(0,0,0,0.25); border: 1px solid var(--card-border); border-radius: 14px; padding: 10px 12px; cursor: pointer; display: flex; flex-direction: column; gap: 3px; }
         .crash-bet-box .label { font-size: 11px; color: var(--text-muted); font-weight: 600; }
         .crash-bet-box .val { font-size: 15px; font-weight: 800; color: var(--accent-yellow); }
-
-        .crash-bet-input {
-            flex: 1;
-            background: rgba(0,0,0,0.25);
-            border: 1px solid var(--card-border);
-            border-radius: 14px;
-            padding: 12px;
-            color: white;
-            font-size: 16px;
-            font-weight: 800;
-            outline: none;
-            width: 100%;
-        }
+        .crash-bet-input { flex: 1; background: rgba(0,0,0,0.25); border: 1px solid var(--card-border); border-radius: 14px; padding: 12px; color: white; font-size: 16px; font-weight: 800; outline: none; width: 100%; }
         .crash-bet-input::placeholder { color: var(--text-muted); }
-
-        .crash-quick-row {
-            display: flex;
-            gap: 8px;
-            margin-bottom: 12px;
-        }
-        .crash-quick-btn {
-            flex: 1;
-            background: rgba(255,255,255,0.05);
-            border: 1px solid var(--card-border);
-            color: white;
-            padding: 9px 0;
-            border-radius: 10px;
-            font-weight: 700;
-            font-size: 12px;
-            cursor: pointer;
-        }
-
-        .crash-action-btn {
-            width: 100%;
-            background: var(--accent-green);
-            color: #000;
-            border: none;
-            padding: 16px;
-            border-radius: 16px;
-            font-size: 17px;
-            font-weight: 900;
-            cursor: pointer;
-            box-shadow: 0 4px 20px rgba(0,230,118,0.4);
-            transition: 0.2s;
-        }
-        .crash-action-btn.cashout {
-            background: var(--accent-yellow);
-            color: #000;
-            box-shadow: 0 4px 20px rgba(255,193,7,0.5);
-            animation: cashoutPulse 0.8s ease infinite;
-        }
-        @keyframes cashoutPulse {
-            0%,100% { transform: scale(1); }
-            50% { transform: scale(1.02); }
-        }
-        .crash-action-btn:disabled {
-            background: #2a2a3d;
-            color: var(--text-muted);
-            box-shadow: none;
-            cursor: not-allowed;
-            animation: none;
-        }
-
-        .crash-auto-row {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            margin-bottom: 14px;
-        }
-        .crash-auto-row label {
-            font-size: 12px;
-            color: var(--text-muted);
-            font-weight: 600;
-            flex: 1;
-        }
-        .crash-auto-input {
-            width: 80px;
-            background: rgba(0,0,0,0.3);
-            border: 1px solid var(--card-border);
-            border-radius: 10px;
-            padding: 9px 10px;
-            color: white;
-            font-weight: 800;
-            font-size: 14px;
-            text-align: center;
-            outline: none;
-        }
+        .crash-quick-row { display: flex; gap: 8px; margin-bottom: 12px; }
+        .crash-quick-btn { flex: 1; background: rgba(255,255,255,0.05); border: 1px solid var(--card-border); color: white; padding: 9px 0; border-radius: 10px; font-weight: 700; font-size: 12px; cursor: pointer; }
+        .crash-action-btn { width: 100%; background: var(--accent-green); color: #000; border: none; padding: 16px; border-radius: 16px; font-size: 17px; font-weight: 900; cursor: pointer; box-shadow: 0 4px 20px rgba(0,230,118,0.4); transition: 0.2s; }
+        .crash-action-btn.cashout { background: var(--accent-yellow); color: #000; box-shadow: 0 4px 20px rgba(255,193,7,0.5); animation: cashoutPulse 0.8s ease infinite; }
+        @keyframes cashoutPulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.02); } }
+        .crash-action-btn:disabled { background: #2a2a3d; color: var(--text-muted); box-shadow: none; cursor: not-allowed; animation: none; }
+        .crash-auto-row { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+        .crash-auto-row label { font-size: 12px; color: var(--text-muted); font-weight: 600; flex: 1; }
+        .crash-auto-input { width: 80px; background: rgba(0,0,0,0.3); border: 1px solid var(--card-border); border-radius: 10px; padding: 9px 10px; color: white; font-weight: 800; font-size: 14px; text-align: center; outline: none; }
     </style>
 </head>
 <body>
+
+    <div id="loading-screen">
+        <img class="loading-logo" src="https://i.pinimg.com/originals/87/71/c6/8771c6a315f63d96049afab248a3f939.png" alt="Aurora">
+        <div class="loading-title">AURORA GIFT</div>
+        <div class="loading-bar"><div class="loading-bar-fill" id="loading-bar-fill"></div></div>
+        <div class="loading-text" id="loading-text">ЗАГРУЗКА...</div>
+    </div>
+
+    <div id="toast-container"></div>
+    <canvas id="confetti-canvas"></canvas>
 
     <div id="snow-container"></div>
     <div class="glow-orb orb-1"></div>
     <div class="glow-orb orb-2"></div>
 
-    <!-- Кастомный алерт Aurora (без лого) -->
     <div class="aurora-alert-overlay" id="aurora-alert-overlay">
         <div class="aurora-alert-card">
-            <div class="aurora-alert-title">
-                <span class="brand">AURORA GIFT</span>
-            </div>
+            <div class="aurora-alert-title"><span class="brand">AURORA GIFT</span></div>
             <div class="aurora-alert-text" id="aurora-alert-text"></div>
             <button class="aurora-alert-btn" onclick="closeAuroraAlert()">OK</button>
         </div>
@@ -693,11 +577,9 @@
     </div>
 
     <div id="screen-menu" class="screen active">
-
         <div class="win-ticker" id="win-ticker">
             <div class="win-ticker-track" id="win-ticker-track"></div>
         </div>
-
         <div class="game-list">
             <div class="game-card-big" onclick="switchTab('crash', document.querySelector('.nav-item[data-tab=menu]'))">
                 <h3>Crash</h3>
@@ -713,16 +595,6 @@
                 <h3>Крафт</h3>
                 <p>Создай новый подарок из 3-х старых</p>
                 <img class="decor-icon" style="filter: drop-shadow(0 0 10px rgba(168, 85, 247, 0.5));" src="https://cdn.iconscout.com/icon/free/png-512/free-craft-icon-svg-download-png-3014374.png?f=webp&w=256" alt="craft">
-            </div>
-            <div class="game-card-big" onclick="openGame('mines')">
-                <h3>Сапер</h3>
-                <p>Открывай клетки и забирай звёзды</p>
-                <img class="decor-icon bomb" src="https://cdn.iconscout.com/icon/free/png-512/free-bomb-icon-svg-download-png-44532.png?f=webp&w=256" alt="mines">
-            </div>
-            <div class="game-card-big" onclick="openGame('roulette')">
-                <h3>Рулетка</h3>
-                <p>Красное, Черное или Зеро</p>
-                <img class="decor-icon" style="filter: drop-shadow(0 0 10px rgba(255, 255, 255, 0.3));" src="https://www.svgrepo.com/show/41700/casino-roulette.svg" alt="roulette">
             </div>
         </div>
     </div>
@@ -751,7 +623,6 @@
                     <div class="upgrade-stat-label">множитель</div>
                 </div>
             </div>
-
             <div class="upgrade-bet-section">
                 <div class="upgrade-bet-box" onclick="openStarsModal()">
                     <div class="upgrade-bet-label">Ставка</div>
@@ -775,11 +646,9 @@
                     </div>
                 </div>
             </div>
-
             <div class="upgrade-target-selector">
                 <button class="upgrade-target-btn" onclick="openTargetModal()">Изменить цель</button>
             </div>
-
             <div class="upgrade-mults">
                 <button class="upgrade-mult-btn" onclick="setUpgradeTarget(1.5, this)">x1,5</button>
                 <button class="upgrade-mult-btn" onclick="setUpgradeTarget(2, this)">x2</button>
@@ -787,9 +656,7 @@
                 <button class="upgrade-mult-btn" onclick="setUpgradeTarget(5, this)">x5</button>
                 <button class="upgrade-mult-btn" onclick="setUpgradeTarget(10, this)">x10</button>
             </div>
-
             <button class="upgrade-action-btn" id="upgrade-btn" onclick="doUpgrade()" disabled>Выберите предмет и множитель</button>
-
             <div class="inventory-title">Ваш инвентарь</div>
             <div class="inventory-grid" id="inventory"></div>
         </div>
@@ -815,7 +682,6 @@
     <div id="screen-crash" class="screen">
         <div class="crash-wrapper">
             <div class="crash-history" id="crash-history"></div>
-
             <div class="crash-graph-box">
                 <svg class="crash-svg" viewBox="0 0 400 220" preserveAspectRatio="none">
                     <defs>
@@ -829,31 +695,25 @@
                 </svg>
                 <div class="crash-multiplier" id="crash-multiplier">1.00x</div>
             </div>
-
             <div class="crash-status" id="crash-status">Нажмите «Играть», чтобы начать раунд</div>
-
             <div class="crash-controls">
                 <div class="crash-bet-box" onclick="openCrashBetModal()">
                     <span class="label">Ставка</span>
                     <span class="val" id="crash-bet-val">⭐ 100</span>
                 </div>
             </div>
-
             <div class="crash-quick-row">
                 <button class="crash-quick-btn" onclick="setCrashBet(50)">50</button>
                 <button class="crash-quick-btn" onclick="setCrashBet(100)">100</button>
                 <button class="crash-quick-btn" onclick="setCrashBet(500)">500</button>
                 <button class="crash-quick-btn" onclick="setCrashBet(1000)">1000</button>
             </div>
-
             <div class="crash-auto-row">
                 <label>Авто-вывод при множителе</label>
                 <input type="number" class="crash-auto-input" id="crash-auto-input" placeholder="1.50" step="0.01" min="1.01">
             </div>
-
             <button class="crash-action-btn" id="crash-action-btn" onclick="crashAction()">Играть</button>
         </div>
-
         <div class="inventory-title" style="margin-top:20px;">Последние раунды</div>
         <div class="crash-history" id="crash-history-full" style="margin-top:6px;"></div>
     </div>
@@ -865,7 +725,6 @@
             </div>
             <div class="profile-name" id="user-name">Игрок</div>
             <div class="profile-tag" id="user-tag">@player</div>
-
             <div class="profile-stats-row">
                 <div class="profile-stat">
                     <div class="profile-stat-value" id="profile-gifts-count">0</div>
@@ -876,7 +735,6 @@
                     <div class="profile-stat-label">Ценность</div>
                 </div>
             </div>
-
             <div class="profile-balance-label" style="font-size:12px;color:var(--text-muted);margin-bottom:5px;">БАЛАНС</div>
             <div class="profile-balance-value"><span>⭐</span> <span id="profile-balance">0</span></div>
             <div class="profile-actions">
@@ -886,7 +744,6 @@
                 <button class="btn-admin-panel" id="admin-btn" onclick="openAdminPanel()">⚙️ Админ-панель</button>
             </div>
         </div>
-
         <div class="profile-gifts-title">🎁 Мои подарки</div>
         <div class="profile-gifts-grid" id="profile-gifts-grid"></div>
     </div>
@@ -959,34 +816,6 @@
         </div>
     </div>
 
-    <div class="modal-overlay" id="game-modal">
-        <div class="modal-content">
-            <button class="close-modal" onclick="closeGame()">✕</button>
-            <div class="modal-title" id="modal-title">Игра</div>
-            <div id="game-mines" style="display:none; flex:1; flex-direction:column;">
-                <div style="display:flex; justify-content:space-between; margin-bottom:20px; background:rgba(255,255,255,0.05); padding:15px; border-radius:12px;">
-                    <div>Множитель: <span id="mines-mult" style="color:var(--accent-green); font-weight:800;">x1.00</span></div>
-                    <div>Приз: <span id="mines-prize" style="color:var(--accent-yellow); font-weight:800;">0 ⭐</span></div>
-                </div>
-                <div class="mines-grid" id="mines-grid"></div>
-                <button class="action-btn ready" id="mines-cashout" style="display:none; margin-top:auto;" onclick="cashoutMines()">Забрать</button>
-            </div>
-            <div id="game-roulette" style="display:none; flex:1; flex-direction:column; align-items:center;">
-                <div class="roulette-wheel-wrapper">
-                    <div class="wheel-pointer"></div>
-                    <div class="wheel-inner" id="wheel"></div>
-                    <div class="wheel-center"></div>
-                </div>
-                <div style="margin-bottom:25px; font-weight:800; font-size:18px;">Ставка: 100 ⭐</div>
-                <div class="bet-buttons">
-                    <button class="bet-btn red" onclick="spinRoulette('red')">КРАСНОЕ</button>
-                    <button class="bet-btn black" onclick="spinRoulette('black')">ЧЕРНОЕ</button>
-                    <button class="bet-btn green" onclick="spinRoulette('green')">ЗЕРО</button>
-                </div>
-            </div>
-        </div>
-    </div>
-
     <div class="modal-overlay" id="admin-modal">
         <div class="modal-content">
             <button class="close-modal" onclick="closeAdminPanel()">✕</button>
@@ -1012,6 +841,166 @@
         const API_URL = "http://127.0.0.1:8000";
         const ADMIN_NICK = "KessIV";
 
+        // --- ЭКРАН ЗАГРУЗКИ ---
+        const loadingScreen = document.getElementById('loading-screen');
+        const loadingBarFill = document.getElementById('loading-bar-fill');
+        const loadingText = document.getElementById('loading-text');
+
+        function setLoadingProgress(pct, text) {
+            if (loadingBarFill) loadingBarFill.style.width = pct + '%';
+            if (text && loadingText) loadingText.textContent = text;
+        }
+        function hideLoadingScreen() {
+            setLoadingProgress(100, 'ГОТОВО');
+            setTimeout(() => {
+                if (loadingScreen) loadingScreen.classList.add('hidden');
+            }, 350);
+        }
+
+        // --- ТОСТЫ ---
+        const toastContainer = document.getElementById('toast-container');
+        function showToast(msg, type = 'info', duration = 3000) {
+            if (!toastContainer) return;
+            const toast = document.createElement('div');
+            toast.className = `toast ${type}`;
+            const icons = { success: '✅', error: '❌', info: 'ℹ️' };
+            toast.innerHTML = `<span class="toast-icon">${icons[type] || 'ℹ️'}</span><span>${String(msg)}</span>`;
+            toastContainer.appendChild(toast);
+            setTimeout(() => {
+                toast.classList.add('out');
+                setTimeout(() => toast.remove(), 300);
+            }, duration);
+        }
+
+        // --- ВИБРАЦИЯ ---
+        const haptic = {
+            impact(style = 'medium') {
+                try {
+                    if (tg?.HapticFeedback?.impactOccurred) { tg.HapticFeedback.impactOccurred(style); return; }
+                } catch (e) {}
+                try { if (navigator.vibrate) navigator.vibrate(style === 'light' ? 10 : style === 'heavy' ? 40 : 20); } catch (e) {}
+            },
+            notification(type = 'success') {
+                try {
+                    if (tg?.HapticFeedback?.notificationOccurred) { tg.HapticFeedback.notificationOccurred(type); return; }
+                } catch (e) {}
+                try {
+                    if (navigator.vibrate) {
+                        if (type === 'success') navigator.vibrate([15, 30, 15]);
+                        else if (type === 'error') navigator.vibrate([40, 30, 40]);
+                        else navigator.vibrate(25);
+                    }
+                } catch (e) {}
+            },
+            selection() {
+                try {
+                    if (tg?.HapticFeedback?.selectionChanged) { tg.HapticFeedback.selectionChanged(); return; }
+                } catch (e) {}
+                try { if (navigator.vibrate) navigator.vibrate(8); } catch (e) {}
+            }
+        };
+
+        // --- АНИМАЦИЯ БАЛАНСА ---
+        function animateNumber(el, from, to, duration = 600) {
+            if (!el) return;
+            const start = performance.now();
+            const diff = to - from;
+            function tick(now) {
+                const t = Math.min(1, (now - start) / duration);
+                const eased = 1 - Math.pow(1 - t, 3);
+                el.textContent = Math.round(from + diff * eased);
+                if (t < 1) requestAnimationFrame(tick);
+                else el.textContent = to;
+            }
+            requestAnimationFrame(tick);
+        }
+
+        let displayedBalance = 0;
+        function updateBalanceDisplay(newVal, animate = true) {
+            const els = [
+                document.getElementById('user-balance'),
+                document.getElementById('profile-balance'),
+                document.getElementById('modal-balance-text')
+            ];
+            const from = displayedBalance;
+            displayedBalance = newVal;
+            if (animate) {
+                els.forEach(el => { if (el) animateNumber(el, from, newVal, 500); });
+            } else {
+                els.forEach(el => { if (el) el.textContent = newVal; });
+            }
+        }
+
+        // --- КОНФЕТТИ ---
+        const confettiCanvas = document.getElementById('confetti-canvas');
+        const confettiCtx = confettiCanvas.getContext('2d');
+        let confettiParticles = [];
+        let confettiRaf = null;
+
+        function resizeConfetti() {
+            confettiCanvas.width = window.innerWidth;
+            confettiCanvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resizeConfetti);
+        resizeConfetti();
+
+        function spawnConfetti(count = 120) {
+            const colors = ['#7b61ff', '#00e676', '#ffc107', '#ff3d00', '#ffffff', '#a855f7', '#00d4ff'];
+            const w = confettiCanvas.width;
+            const h = confettiCanvas.height;
+            for (let i = 0; i < count; i++) {
+                confettiParticles.push({
+                    x: w / 2 + (Math.random() - 0.5) * w * 0.5,
+                    y: h * 0.3 + (Math.random() - 0.5) * 80,
+                    vx: (Math.random() - 0.5) * 14,
+                    vy: -Math.random() * 14 - 4,
+                    gravity: 0.45,
+                    size: Math.random() * 8 + 4,
+                    color: colors[Math.floor(Math.random() * colors.length)],
+                    rotation: Math.random() * Math.PI * 2,
+                    rotationSpeed: (Math.random() - 0.5) * 0.3,
+                    shape: Math.random() < 0.3 ? 'circle' : 'rect',
+                    life: 1
+                });
+            }
+            if (!confettiRaf) confettiLoop();
+        }
+
+        function confettiLoop() {
+            confettiCtx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+            confettiParticles.forEach(p => {
+                p.vy += p.gravity;
+                p.x += p.vx;
+                p.y += p.vy;
+                p.vx *= 0.99;
+                p.rotation += p.rotationSpeed;
+                p.life -= 0.008;
+                if (p.y > confettiCanvas.height + 50) p.life = 0;
+                if (p.life > 0) {
+                    confettiCtx.save();
+                    confettiCtx.globalAlpha = Math.max(0, p.life);
+                    confettiCtx.translate(p.x, p.y);
+                    confettiCtx.rotate(p.rotation);
+                    confettiCtx.fillStyle = p.color;
+                    if (p.shape === 'circle') {
+                        confettiCtx.beginPath();
+                        confettiCtx.arc(0, 0, p.size / 2, 0, Math.PI * 2);
+                        confettiCtx.fill();
+                    } else {
+                        confettiCtx.fillRect(-p.size / 2, -p.size / 4, p.size, p.size / 2);
+                    }
+                    confettiCtx.restore();
+                }
+            });
+            confettiParticles = confettiParticles.filter(p => p.life > 0);
+            if (confettiParticles.length > 0) {
+                confettiRaf = requestAnimationFrame(confettiLoop);
+            } else {
+                confettiCtx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+                confettiRaf = null;
+            }
+        }
+
         // --- КАСТОМНЫЙ АЛЕРТ AURORA ---
         function showAuroraAlert(msg) {
             const overlay = document.getElementById('aurora-alert-overlay');
@@ -1025,20 +1014,18 @@
             if (overlay) overlay.classList.remove('active');
         }
 
-        // --- БЕЗОПАСНЫЙ TG (Mechagram / браузер) ---
+        // --- БЕЗОПАСНЫЙ TG ---
         let tg = window.Telegram?.WebApp || null;
         if (tg) {
             try {
                 if (typeof tg.expand === 'function') tg.expand();
                 tg.headerColor = '#0b0b12';
                 tg.backgroundColor = '#0b0b12';
-            } catch (e) {
-                console.warn('WebApp init error:', e);
-            }
-            tg.showAlert = (msg) => showAuroraAlert(msg);
+            } catch (e) { console.warn('WebApp init error:', e); }
+            tg.showAlert = (msg) => showToast(msg, 'info');
         } else {
             tg = {
-                showAlert: (msg) => showAuroraAlert(msg),
+                showAlert: (msg) => showToast(msg, 'info'),
                 sendData: (data) => console.log('sendData:', data),
                 initDataUnsafe: {}
             };
@@ -1058,6 +1045,20 @@
         let craftSelected = [];
         let promoUsed = false;
 
+        // --- АВАТАР ИЗ MECHAGRAM ---
+        function applyTelegramAvatar() {
+            try {
+                const user = tg?.initDataUnsafe?.user;
+                if (!user) return;
+                const photo = user.photo_url;
+                if (!photo) return;
+                const headerAvatar = document.getElementById('header-avatar');
+                if (headerAvatar) headerAvatar.innerHTML = `<img src="${photo}" alt="avatar">`;
+                const bigAvatar = document.getElementById('user-avatar');
+                if (bigAvatar) bigAvatar.innerHTML = `<img src="${photo}" alt="avatar">`;
+            } catch (e) { console.warn('Avatar error:', e); }
+        }
+
         // --- СНЕГ ---
         let snowEnabled = true;
         const snowContainer = document.getElementById('snow-container');
@@ -1076,11 +1077,13 @@
         function toggleSnow() {
             snowEnabled = !snowEnabled;
             snowContainer.style.display = snowEnabled ? 'block' : 'none';
+            haptic.selection();
         }
 
         // --- API ---
         async function apiLoadByNick(nick) {
             try {
+                setLoadingProgress(40, 'ЗАГРУЗКА ПРОФИЛЯ...');
                 const controller = new AbortController();
                 const timeoutId = setTimeout(() => controller.abort(), 3000);
                 const res = await fetch(`${API_URL}/api/load`, {
@@ -1099,6 +1102,7 @@
                 renderProfileGifts();
                 renderCraftInventory();
                 updateUI();
+                setLoadingProgress(70, 'ПОЧТИ ГОТОВО...');
             } catch (e) {
                 console.warn('API недоступен, используем локальные данные:', e.message);
                 const savedBalance = localStorage.getItem(`aurora_balance_${nick}`);
@@ -1125,17 +1129,11 @@
                 await fetch(`${API_URL}/api/save`, {
                     method: 'POST',
                     headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({
-                        nick: currentUser,
-                        balance: balance,
-                        inventory: myInventory
-                    }),
+                    body: JSON.stringify({ nick: currentUser, balance: balance, inventory: myInventory }),
                     signal: controller.signal
                 });
                 clearTimeout(timeoutId);
-            } catch (e) {
-                // Сервер недоступен — данные уже в localStorage
-            }
+            } catch (e) {}
         }
 
         // --- РЕГИСТРАЦИЯ ---
@@ -1143,7 +1141,6 @@
             const input = document.getElementById('register-input');
             const errorEl = document.getElementById('register-error');
             const btn = document.querySelector('.register-btn');
-
             if (!input || !errorEl) return;
 
             const nick = input.value.trim();
@@ -1152,6 +1149,7 @@
             if (nick.length < 2) {
                 errorEl.textContent = 'Ник должен быть не короче 2 символов';
                 errorEl.style.display = 'block';
+                haptic.notification('error');
                 return;
             }
 
@@ -1160,46 +1158,34 @@
             if (takenList.includes(nick.toLowerCase())) {
                 errorEl.textContent = 'Данный ник уже используется';
                 errorEl.style.display = 'block';
+                haptic.notification('error');
                 return;
             }
 
-            if (btn) {
-                btn.disabled = true;
-                btn.textContent = 'Вход...';
-            }
+            if (btn) { btn.disabled = true; btn.textContent = 'Вход...'; }
 
             const userId = tg?.initDataUnsafe?.user?.id || null;
 
             try {
                 const controller = new AbortController();
                 const timeoutId = setTimeout(() => controller.abort(), 2500);
-
                 const res = await fetch(`${API_URL}/api/register`, {
                     method: 'POST',
                     headers: {'Content-Type': 'application/json'},
                     body: JSON.stringify({ nick: nick, user_id: userId }),
                     signal: controller.signal
                 });
-
                 clearTimeout(timeoutId);
-
                 if (!res.ok) {
                     let errMsg = 'Данный ник уже используется';
-                    try {
-                        const err = await res.json();
-                        errMsg = err.detail || errMsg;
-                    } catch (_) {}
+                    try { const err = await res.json(); errMsg = err.detail || errMsg; } catch (_) {}
                     errorEl.textContent = errMsg;
                     errorEl.style.display = 'block';
-                    if (btn) {
-                        btn.disabled = false;
-                        btn.textContent = 'Войти';
-                    }
+                    if (btn) { btn.disabled = false; btn.textContent = 'Войти'; }
+                    haptic.notification('error');
                     return;
                 }
-            } catch (e) {
-                console.warn('Сервер недоступен, вход локальный:', e.message);
-            }
+            } catch (e) { console.warn('Сервер недоступен, вход локальный:', e.message); }
 
             if (!takenList.includes(nick.toLowerCase())) {
                 takenList.push(nick.toLowerCase());
@@ -1216,22 +1202,22 @@
             if (nameEl) nameEl.textContent = nick;
             const tagEl = document.getElementById('user-tag');
             if (tagEl) tagEl.textContent = `@${nick}`;
-
             if (nick === ADMIN_NICK) {
                 const adminBtn = document.getElementById('admin-btn');
                 if (adminBtn) adminBtn.classList.add('active');
             }
+            if (btn) { btn.disabled = false; btn.textContent = 'Войти'; }
 
-            if (btn) {
-                btn.disabled = false;
-                btn.textContent = 'Войти';
-            }
-
+            haptic.notification('success');
             await apiLoadByNick(nick);
+            hideLoadingScreen();
         }
 
         // --- АВТОЛОГИН ---
         window.addEventListener('load', async () => {
+            setLoadingProgress(10, 'ИНИЦИАЛИЗАЦИЯ...');
+            applyTelegramAvatar();
+
             const savedUser = localStorage.getItem('aurora_current_user');
             if (savedUser) {
                 currentUser = savedUser;
@@ -1247,12 +1233,14 @@
                 if (savedUser === ADMIN_NICK) document.getElementById('admin-btn').classList.add('active');
                 await apiLoadByNick(savedUser);
                 crashInit();
+                hideLoadingScreen();
                 return;
             }
 
             const userId = tg?.initDataUnsafe?.user?.id;
             if (userId) {
                 try {
+                    setLoadingProgress(30, 'ПОИСК АККАУНТА...');
                     const controller = new AbortController();
                     const timeoutId = setTimeout(() => controller.abort(), 2500);
                     const res = await fetch(`${API_URL}/api/load`, {
@@ -1283,21 +1271,19 @@
                         renderCraftInventory();
                         updateUI();
                         crashInit();
+                        hideLoadingScreen();
                         return;
                     }
-                } catch (e) {
-                    console.log('Автологин по user_id не сработал');
-                }
+                } catch (e) { console.log('Автологин по user_id не сработал'); }
             }
 
             document.getElementById('register-modal').classList.remove('hidden');
             crashInit();
+            hideLoadingScreen();
         });
 
         function updateUI() {
-            document.getElementById('user-balance').textContent = balance;
-            document.getElementById('profile-balance').textContent = balance;
-            document.getElementById('modal-balance-text').textContent = balance;
+            updateBalanceDisplay(balance, false);
             updateProfileStats();
         }
 
@@ -1311,7 +1297,8 @@
         function changeBalance(amount) {
             if (amount < 0 && balance < Math.abs(amount)) return false;
             balance += amount;
-            updateUI();
+            updateBalanceDisplay(balance, true);
+            updateProfileStats();
             apiSave();
             return true;
         }
@@ -1331,9 +1318,8 @@
                 document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
                 if(navElement) navElement.classList.add('active');
             }
-            if (tabId === 'crash') {
-                crashInit();
-            }
+            if (tabId === 'crash') crashInit();
+            haptic.selection();
         }
 
         // --- БАЗА ПОДАРКОВ ---
@@ -1372,9 +1358,7 @@
             myInventory.forEach((item, index) => {
                 const el = document.createElement('div');
                 el.className = 'inv-card';
-                if (selectedSourceItem && selectedSourceItem.invId === item.invId) {
-                    el.classList.add('selected');
-                }
+                if (selectedSourceItem && selectedSourceItem.invId === item.invId) el.classList.add('selected');
                 el.innerHTML = `
                     <img src="${item.img}" alt="${item.name}">
                     <div class="inv-price">⭐ <span>${item.value}</span></div>
@@ -1408,13 +1392,15 @@
             changeBalance(item.value);
             myInventory.splice(index, 1);
             saveInventory();
-            tg.showAlert(`✅ Вы продали ${item.name} за ⭐${item.value}!`);
+            haptic.notification('success');
+            showToast(`Вы продали ${item.name} за ⭐${item.value}`, 'success');
         }
 
         // --- ПРОМОКОДЫ ---
         function openPromoModal() {
             document.getElementById('promo-input').value = '';
             document.getElementById('promo-modal').classList.add('active');
+            haptic.selection();
         }
         function closePromoModal() {
             document.getElementById('promo-modal').classList.remove('active');
@@ -1423,7 +1409,8 @@
             const code = document.getElementById('promo-input').value.trim().toUpperCase();
             if (code === 'NFT1') {
                 if (promoUsed) {
-                    tg.showAlert('Этот промокод уже использован!');
+                    showToast('Этот промокод уже использован!', 'error');
+                    haptic.notification('error');
                     return;
                 }
                 const nftGifts = GIFT_TYPES.filter(g => g.value >= 100 && g.img.includes('tiger-stars'));
@@ -1433,9 +1420,12 @@
                 saveInventory();
                 closePromoModal();
                 onRealWin(randomNft);
-                tg.showAlert(`🎉 Промокод активирован! Вы получили NFT: ${randomNft.name} (⭐ ${randomNft.value})!`);
+                spawnConfetti(150);
+                haptic.notification('success');
+                showToast(`Промокод активирован! NFT: ${randomNft.name} (⭐ ${randomNft.value})`, 'success', 4000);
             } else {
-                tg.showAlert('Неверный промокод');
+                showToast('Неверный промокод', 'error');
+                haptic.notification('error');
             }
         }
 
@@ -1446,6 +1436,7 @@
             document.getElementById('stars-modal').classList.add('active');
             const doneBtn = document.querySelector('.stars-done-btn');
             doneBtn.onclick = confirmStarsBet;
+            haptic.selection();
         }
         function closeStarsModal() {
             document.getElementById('stars-modal').classList.remove('active');
@@ -1454,18 +1445,21 @@
             const input = document.getElementById('stars-input');
             let current = parseInt(input.value) || 0;
             input.value = current + amount;
+            haptic.selection();
         }
         function setAllStars() {
             document.getElementById('stars-input').value = balance;
+            haptic.selection();
         }
         function clearStars() {
             document.getElementById('stars-input').value = '';
+            haptic.selection();
         }
         function confirmStarsBet() {
             const input = document.getElementById('stars-input');
             const num = parseInt(input.value);
-            if (isNaN(num) || num < 15) return tg.showAlert('Минимальная ставка — 15 звезд');
-            if (balance < num) return tg.showAlert('Недостаточно звезд на балансе!');
+            if (isNaN(num) || num < 15) { showToast('Минимальная ставка — 15 звезд', 'error'); haptic.notification('error'); return; }
+            if (balance < num) { showToast('Недостаточно звезд на балансе!', 'error'); haptic.notification('error'); return; }
             selectedSourceItem = { id: 'stars_bet', name: 'Звезды', value: num, img: 'https://www.emojiall.com/images/240/telegram/2b50.gif', invId: 'stars' };
             selectedSourceIndex = -1;
             document.getElementById('bet-icon-img').src = selectedSourceItem.img;
@@ -1475,6 +1469,7 @@
             document.getElementById('upgrade-center-icon').innerHTML = `<img src="${selectedSourceItem.img}">`;
             updateUpgradeState();
             closeStarsModal();
+            haptic.selection();
         }
 
         // --- МОДАЛКА ЦЕЛИ ---
@@ -1494,10 +1489,12 @@
                     customTargetGift = gift;
                     updateUpgradeState();
                     closeTargetModal();
+                    haptic.selection();
                 };
                 list.appendChild(el);
             });
             document.getElementById('target-modal').classList.add('active');
+            haptic.selection();
         }
         function closeTargetModal() {
             document.getElementById('target-modal').classList.remove('active');
@@ -1515,6 +1512,7 @@
             document.getElementById('bet-value').textContent = `⭐ ${item.value}`;
             document.getElementById('upgrade-center-icon').innerHTML = `<img src="${item.img}">`;
             updateUpgradeState();
+            haptic.selection();
         }
 
         function setUpgradeTarget(mult, btn) {
@@ -1523,29 +1521,18 @@
             btn.classList.add('active');
             currentTargetMult = mult;
             updateUpgradeState();
+            haptic.selection();
         }
 
-        /**
-         * Возвращает объект цели апгрейда.
-         * Если подарок на нужную ценность есть — возвращает его.
-         * Если нет — возвращает «звёздную» цель (isStars: true, value = ставка * множитель).
-         */
         function getUpgradeTarget() {
             if (!selectedSourceItem || currentTargetMult === 0) return null;
             const targetValue = selectedSourceItem.value * currentTargetMult;
-
-            if (customTargetGift) {
-                return { ...customTargetGift, isStars: false };
-            }
+            if (customTargetGift) return { ...customTargetGift, isStars: false };
 
             const sortedGifts = [...GIFT_TYPES].sort((a, b) => a.value - b.value);
             const exactOrHigher = sortedGifts.find(g => g.value >= targetValue);
+            if (exactOrHigher) return { ...exactOrHigher, isStars: false };
 
-            if (exactOrHigher) {
-                return { ...exactOrHigher, isStars: false };
-            }
-
-            // Подарка на такую ценность нет — играем на звёзды
             return {
                 id: 'stars_target',
                 name: 'Звёзды',
@@ -1597,6 +1584,7 @@
             const arrowWrapper = document.getElementById('upgrade-arrow-wrapper');
             btn.disabled = true;
             btn.textContent = 'Крутим...';
+            haptic.impact('medium');
 
             const target = getUpgradeTarget();
             if (!target) { isUpgrading = false; return; }
@@ -1606,12 +1594,10 @@
             const successAngle = 360 * (chance / 100);
             const win = Math.random() * 100 < chance;
             let stopAngle = 0;
-            if (win) {
-                stopAngle = Math.random() * (successAngle - 5);
-            } else {
-                stopAngle = successAngle + Math.random() * (360 - successAngle - 5);
-            }
+            if (win) stopAngle = Math.random() * (successAngle - 5);
+            else stopAngle = successAngle + Math.random() * (360 - successAngle - 5);
             const totalRotation = 360 * 5 + stopAngle;
+
             arrowWrapper.style.transition = 'none';
             arrowWrapper.style.transform = 'rotate(0deg)';
             void arrowWrapper.offsetWidth;
@@ -1622,7 +1608,6 @@
                 try {
                     const isWinZone = (stopAngle <= successAngle);
                     if (isWinZone) {
-                        // Списываем ставку
                         if (selectedSourceIndex !== -1) {
                             myInventory.splice(selectedSourceIndex, 1);
                             saveInventory();
@@ -1631,15 +1616,18 @@
                         }
 
                         if (target.isStars) {
-                            // Победа звёздами — начисляем target.value
                             const winAmount = Math.floor(target.value);
                             changeBalance(winAmount);
                             lastWonItem = null;
                             isActionTaken = true;
-                            tg.showAlert(`⭐ Вы выиграли ${winAmount} звёзд!`);
+                            spawnConfetti(120);
+                            haptic.notification('success');
+                            showToast(`Вы выиграли ${winAmount} звёзд!`, 'success');
                         } else {
                             lastWonItem = { ...target, invId: Date.now() };
                             onRealWin(target);
+                            spawnConfetti(120);
+                            haptic.notification('success');
                             showResultModal(true, target);
                         }
                     } else {
@@ -1649,21 +1637,16 @@
                         } else {
                             changeBalance(-selectedSourceItem.value);
                         }
+                        haptic.notification('error');
                         if (target.isStars) {
-                            tg.showAlert('❌ Неудача. Ставка сгорела.');
+                            showToast('Неудача. Ставка сгорела.', 'error');
                         } else {
                             showResultModal(false, selectedSourceItem);
                         }
                     }
-                } catch (e) {
-                    console.error(e);
-                } finally {
-                    if (!target.isStars) {
-                        // showResultModal сам сбросит состояние при закрытии
-                    } else {
-                        // Для звёздной цели сразу сбрасываем UI
-                        resetUpgradeUI();
-                    }
+                } catch (e) { console.error(e); }
+                finally {
+                    if (target.isStars) resetUpgradeUI();
                     isUpgrading = false;
                 }
             }, 4100);
@@ -1673,10 +1656,7 @@
             const successCircle = document.getElementById('upgrade-circle-success');
             if (successCircle) successCircle.style.strokeDasharray = '0 440';
             const arrowWrapper = document.getElementById('upgrade-arrow-wrapper');
-            if (arrowWrapper) {
-                arrowWrapper.style.transition = 'none';
-                arrowWrapper.style.transform = 'rotate(0deg)';
-            }
+            if (arrowWrapper) { arrowWrapper.style.transition = 'none'; arrowWrapper.style.transform = 'rotate(0deg)'; }
             selectedSourceItem = null;
             selectedSourceIndex = -1;
             currentTargetMult = 0;
@@ -1733,7 +1713,8 @@
             if (isActionTaken || !lastWonItem) return;
             isActionTaken = true;
             changeBalance(lastWonItem.value);
-            tg.showAlert(`✅ Вы продали ${lastWonItem.name} за ⭐ ${lastWonItem.value}!`);
+            haptic.notification('success');
+            showToast(`Вы продали ${lastWonItem.name} за ⭐ ${lastWonItem.value}`, 'success');
             lastWonItem = null;
             closeResultModal();
         }
@@ -1743,7 +1724,8 @@
             isActionTaken = true;
             myInventory.push({ ...lastWonItem, invId: Date.now() });
             saveInventory();
-            tg.showAlert(`🎁 ${lastWonItem.name} добавлен в инвентарь!`);
+            haptic.notification('success');
+            showToast(`${lastWonItem.name} добавлен в инвентарь!`, 'success');
             lastWonItem = null;
             closeResultModal();
         }
@@ -1790,10 +1772,12 @@
                     craftSelected.push(index);
                     el.classList.add('selected');
                 } else {
-                    tg.showAlert('Можно выбрать максимум 3 предмета!');
+                    showToast('Можно выбрать максимум 3 предмета!', 'error');
+                    haptic.notification('error');
                 }
             }
             updateCraftSlots();
+            haptic.selection();
         }
 
         function updateCraftSlots() {
@@ -1809,11 +1793,7 @@
                 slot.classList.add('filled');
             });
             const btn = document.getElementById('craft-btn');
-            if (craftSelected.length === 3) {
-                btn.disabled = false;
-            } else {
-                btn.disabled = true;
-            }
+            btn.disabled = craftSelected.length !== 3;
         }
 
         function doCraft() {
@@ -1825,26 +1805,18 @@
             });
 
             const sortedIndices = [...new Set(craftSelected)].sort((a, b) => b - a);
-            sortedIndices.forEach(index => {
-                myInventory.splice(index, 1);
-            });
+            sortedIndices.forEach(index => myInventory.splice(index, 1));
 
             let resultGift;
             const isLucky = Math.random() < 0.5;
             if (isLucky) {
                 const betterGifts = GIFT_TYPES.filter(g => g.value > totalValue);
-                if (betterGifts.length > 0) {
-                    resultGift = betterGifts[Math.floor(Math.random() * Math.min(betterGifts.length, 3))];
-                } else {
-                    resultGift = GIFT_TYPES[Math.floor(Math.random() * GIFT_TYPES.length)];
-                }
+                if (betterGifts.length > 0) resultGift = betterGifts[Math.floor(Math.random() * Math.min(betterGifts.length, 3))];
+                else resultGift = GIFT_TYPES[Math.floor(Math.random() * GIFT_TYPES.length)];
             } else {
                 const worseGifts = GIFT_TYPES.filter(g => g.value < totalValue);
-                if (worseGifts.length > 0) {
-                    resultGift = worseGifts[Math.floor(Math.random() * worseGifts.length)];
-                } else {
-                    resultGift = GIFT_TYPES[Math.floor(Math.random() * GIFT_TYPES.length)];
-                }
+                if (worseGifts.length > 0) resultGift = worseGifts[Math.floor(Math.random() * worseGifts.length)];
+                else resultGift = GIFT_TYPES[Math.floor(Math.random() * GIFT_TYPES.length)];
             }
 
             myInventory.push({ ...resultGift, invId: Date.now() });
@@ -1853,13 +1825,16 @@
             updateCraftSlots();
             lastWonItem = resultGift;
             onRealWin(resultGift);
+            spawnConfetti(120);
+            haptic.notification('success');
             showResultModal(true, resultGift);
         }
 
         // --- АДМИН ПАНЕЛЬ ---
         function openAdminPanel() {
             if (currentUser !== ADMIN_NICK) {
-                tg.showAlert('У вас нет доступа');
+                showToast('У вас нет доступа', 'error');
+                haptic.notification('error');
                 return;
             }
             const grid = document.getElementById('admin-gifts-grid');
@@ -1880,159 +1855,28 @@
             const amount = parseInt(document.getElementById('admin-stars-input').value);
             if (amount > 0) {
                 changeBalance(amount);
-                tg.showAlert(`✅ Выдано ${amount} ⭐`);
+                haptic.notification('success');
+                showToast(`Выдано ${amount} ⭐`, 'success');
             }
         }
         function adminGiveGift(gift) {
             myInventory.push({ ...gift, invId: Date.now() + Math.random() });
             saveInventory();
             pushTickerWin(currentUser, gift);
-            tg.showAlert(`🎁 Выдан ${gift.name}!`);
-        }
-
-        // --- ИГРЫ ---
-        function openGame(gameId) {
-            document.getElementById('game-modal').classList.add('active');
-            document.getElementById('game-mines').style.display = 'none';
-            document.getElementById('game-roulette').style.display = 'none';
-            if(gameId === 'mines') {
-                document.getElementById('modal-title').textContent = 'Сапер';
-                document.getElementById('game-mines').style.display = 'flex';
-                resetMines();
-            } else if(gameId === 'roulette') {
-                document.getElementById('modal-title').textContent = 'Рулетка';
-                document.getElementById('game-roulette').style.display = 'flex';
-            }
-        }
-        function closeGame() { document.getElementById('game-modal').classList.remove('active'); }
-
-        let minesCount = 3, minePositions = [], openedCells = 0, currentMult = 1.0, isGameOver = false, baseBet = 100;
-        function resetMines() {
-            minePositions = [];
-            openedCells = 0;
-            currentMult = 1.0;
-            isGameOver = false;
-            document.getElementById('mines-cashout').style.display = 'none';
-            document.getElementById('mines-mult').textContent = 'x1.00';
-            document.getElementById('mines-prize').textContent = '0 ⭐';
-            const grid = document.getElementById('mines-grid');
-            grid.innerHTML = '';
-            while(minePositions.length < minesCount) {
-                let pos = Math.floor(Math.random() * 25);
-                if(!minePositions.includes(pos)) minePositions.push(pos);
-            }
-            for(let i = 0; i < 25; i++) {
-                const cell = document.createElement('div');
-                cell.className = 'cell';
-                cell.dataset.index = i;
-                cell.onclick = () => openCell(cell, i);
-                grid.appendChild(cell);
-            }
-        }
-        function openCell(cell, index) {
-            if (isGameOver || cell.classList.contains('opened')) return;
-            if (openedCells === 0 && !changeBalance(-baseBet)) return tg.showAlert('Недостаточно средств!');
-            cell.classList.add('opened');
-            if (minePositions.includes(index)) {
-                cell.classList.add('mine');
-                cell.textContent = '💥';
-                isGameOver = true;
-                revealAllMines();
-                tg.showAlert('💥 Вы подорвались!');
-                document.getElementById('mines-cashout').style.display = 'none';
-                setTimeout(resetMines, 2000);
-            } else {
-                cell.textContent = '💎';
-                openedCells++;
-                let factor = 1 + (minesCount * 0.15);
-                currentMult = (currentMult * factor).toFixed(2);
-                let prize = Math.floor(baseBet * currentMult);
-                document.getElementById('mines-mult').textContent = 'x' + currentMult;
-                document.getElementById('mines-prize').textContent = prize + ' ⭐';
-                const cashoutBtn = document.getElementById('mines-cashout');
-                cashoutBtn.style.display = 'block';
-                cashoutBtn.textContent = 'Забрать ' + prize + ' ⭐';
-            }
-        }
-        function revealAllMines() {
-            document.querySelectorAll('.cell').forEach((cell, i) => {
-                if (minePositions.includes(i)) {
-                    cell.classList.add('mine');
-                    cell.textContent = '💣';
-                }
-            });
-        }
-        function cashoutMines() {
-            if (!isGameOver && openedCells > 0) {
-                const prize = Math.floor(baseBet * currentMult);
-                changeBalance(prize);
-                tg.showAlert('✅ Вы забрали ' + prize + ' ⭐');
-                resetMines();
-            }
-        }
-
-        function initWheel() {
-            const wheel = document.getElementById('wheel');
-            wheel.style.background = `conic-gradient(
-                var(--accent-red) 0deg 51.4deg,
-                #111 51.4deg 102.8deg,
-                var(--accent-red) 102.8deg 154.2deg,
-                #111 154.2deg 205.6deg,
-                var(--accent-red) 205.6deg 257deg,
-                #111 257deg 308.4deg,
-                var(--accent-green) 308.4deg 360deg
-            )`;
-        }
-        let isSpinning = false, currentRotation = 0;
-        function spinRoulette(color) {
-            if (isSpinning) return;
-            if (!changeBalance(-100)) return tg.showAlert('Недостаточно средств!');
-            isSpinning = true;
-            const wheel = document.getElementById('wheel');
-            const random = Math.random() * 100;
-            let winColor = 'red';
-            if (random > 48 && random <= 96) winColor = 'black';
-            else if (random > 96) winColor = 'green';
-            let targetAngle = 0;
-            if (winColor === 'red') {
-                const centers = [25.7, 128.5, 231.3];
-                targetAngle = centers[Math.floor(Math.random() * centers.length)];
-            } else if (winColor === 'black') {
-                const centers = [77.1, 179.9, 282.7];
-                targetAngle = centers[Math.floor(Math.random() * centers.length)];
-            } else {
-                targetAngle = 334.2;
-            }
-            let spinAngle = 360 * 5 + (360 - targetAngle);
-            currentRotation += spinAngle;
-            wheel.style.transform = `rotate(${currentRotation}deg)`;
-            setTimeout(() => {
-                isSpinning = false;
-                if (color === winColor) {
-                    if (winColor === 'green') {
-                        changeBalance(1400);
-                        tg.showAlert('🟢 ЗЕРО! Вы выиграли 1400 ⭐!');
-                    } else {
-                        changeBalance(200);
-                        tg.showAlert('✅ Вы выиграли 200 ⭐!');
-                    }
-                } else {
-                    tg.showAlert('❌ Вы проиграли.');
-                }
-                if (currentRotation > 3600) {
-                    currentRotation = currentRotation % 360;
-                    wheel.style.transition = 'none';
-                    wheel.style.transform = `rotate(${currentRotation}deg)`;
-                    setTimeout(() => wheel.style.transition = 'transform 4s cubic-bezier(0.15, 0.8, 0.2, 1)', 50);
-                }
-            }, 4100);
+            haptic.notification('success');
+            showToast(`Выдан ${gift.name}!`, 'success');
         }
 
         function withdrawStars() {
-            if (balance < 100) return tg.showAlert('Минимум 100 ⭐ для вывода');
+            if (balance < 100) {
+                showToast('Минимум 100 ⭐ для вывода', 'error');
+                haptic.notification('error');
+                return;
+            }
             const data = { action: 'withdraw', amount: balance };
             tg.sendData(JSON.stringify(data));
-            tg.showAlert(`Заявка на вывод ${balance} ⭐ отправлена!`);
+            haptic.notification('success');
+            showToast(`Заявка на вывод ${balance} ⭐ отправлена!`, 'success');
             balance = 0;
             updateUI();
             apiSave();
@@ -2068,21 +1912,15 @@
         function pushTickerWin(nick, gift) {
             tickerItems.push({ nick, gift });
             if (tickerItems.length > 10) tickerItems.shift();
-
-            if (tickerTrack.children.length === 0) {
-                renderTicker();
-            } else {
+            if (tickerTrack.children.length === 0) renderTicker();
+            else {
                 const el1 = createTickerElement(nick, gift);
                 const el2 = createTickerElement(nick, gift);
                 tickerTrack.appendChild(el1);
                 tickerTrack.appendChild(el2);
-
                 const maxNodes = tickerItems.length * 2;
-                while (tickerTrack.children.length > maxNodes) {
-                    tickerTrack.removeChild(tickerTrack.firstChild);
-                }
+                while (tickerTrack.children.length > maxNodes) tickerTrack.removeChild(tickerTrack.firstChild);
             }
-
             tickerBox.classList.remove('flash');
             void tickerBox.offsetWidth;
             tickerBox.classList.add('flash');
@@ -2095,24 +1933,12 @@
 
         renderTicker();
 
-        initWheel();
-
         // ================= CRASH GAME =================
         const crashState = {
-            running: false,
-            crashed: false,
-            multiplier: 1.00,
-            bet: 100,
-            hasBet: false,
-            cashedOut: false,
-            auto: 0,
-            crashAt: 1.5,
-            startTime: 0,
-            rafId: null,
-            history: [],
-            graphPoints: []
+            running: false, crashed: false, multiplier: 1.00, bet: 100,
+            hasBet: false, cashedOut: false, auto: 0, crashAt: 1.5,
+            startTime: 0, rafId: null, history: [], graphPoints: []
         };
-
         const CRASH_GRAPH = { w: 400, h: 220, pad: 18 };
 
         function crashInit() {
@@ -2149,11 +1975,7 @@
                     btn.classList.remove('cashout');
                     btn.disabled = true;
                 }
-                if (crashState.crashed) {
-                    multEl.className = 'crash-multiplier crashed';
-                } else {
-                    multEl.className = 'crash-multiplier';
-                }
+                multEl.className = crashState.crashed ? 'crash-multiplier crashed' : 'crash-multiplier';
             }
         }
 
@@ -2161,6 +1983,7 @@
             if (crashState.running) return;
             crashState.bet = amount;
             updateCrashUI();
+            haptic.selection();
         }
 
         function openCrashBetModal() {
@@ -2172,18 +1995,18 @@
             const doneBtn = document.querySelector('.stars-done-btn');
             doneBtn.onclick = () => {
                 const num = parseInt(document.getElementById('stars-input').value);
-                if (isNaN(num) || num < 15) return tg.showAlert('Минимальная ставка — 15 звезд');
+                if (isNaN(num) || num < 15) { showToast('Минимальная ставка — 15 звезд', 'error'); haptic.notification('error'); return; }
                 crashState.bet = num;
                 updateCrashUI();
                 closeStarsModal();
+                haptic.selection();
             };
+            haptic.selection();
         }
 
         function crashAction() {
             if (crashState.running) {
-                if (crashState.hasBet && !crashState.cashedOut && !crashState.crashed) {
-                    cashoutCrash();
-                }
+                if (crashState.hasBet && !crashState.cashedOut && !crashState.crashed) cashoutCrash();
                 return;
             }
             startCrashRound();
@@ -2192,10 +2015,10 @@
         function startCrashRound() {
             if (crashState.running) return;
             if (!changeBalance(-crashState.bet)) {
-                tg.showAlert('Недостаточно средств!');
+                showToast('Недостаточно средств!', 'error');
+                haptic.notification('error');
                 return;
             }
-
             crashState.running = true;
             crashState.crashed = false;
             crashState.multiplier = 1.00;
@@ -2217,7 +2040,7 @@
             document.getElementById('crash-multiplier').className = 'crash-multiplier';
             document.getElementById('crash-path').classList.remove('crashed');
             document.getElementById('crash-status').textContent = 'Раунд идёт...';
-
+            haptic.impact('medium');
             updateCrashUI();
             crashLoop();
         }
@@ -2226,9 +2049,7 @@
             if (!crashState.running) return;
             const now = performance.now();
             const elapsed = (now - crashState.startTime) / 1000;
-
-            const growthRate = 0.28;
-            let mult = Math.exp(growthRate * elapsed);
+            let mult = Math.exp(0.28 * elapsed);
 
             if (mult >= crashState.crashAt) {
                 mult = crashState.crashAt;
@@ -2239,11 +2060,12 @@
                 document.getElementById('crash-multiplier').className = 'crash-multiplier crashed';
                 document.getElementById('crash-path').classList.add('crashed');
                 drawCrashGraph(mult, true);
-                document.getElementById('crash-status').textContent = `💥 Крушение на ${mult.toFixed(2)}x!`;
+                document.getElementById('crash-status').textContent = `Крушение на ${mult.toFixed(2)}x!`;
                 addCrashHistory(mult);
                 updateCrashUI();
                 if (crashState.hasBet && !crashState.cashedOut) {
-                    tg.showAlert(`💥 Крушение на ${mult.toFixed(2)}x. Вы потеряли ${crashState.bet} ⭐`);
+                    haptic.notification('error');
+                    showToast(`Крушение на ${mult.toFixed(2)}x. Вы потеряли ${crashState.bet} ⭐`, 'error');
                 }
                 setTimeout(() => {
                     crashState.crashed = false;
@@ -2279,7 +2101,9 @@
             changeBalance(win);
             document.getElementById('crash-multiplier').className = 'crash-multiplier won';
             document.getElementById('crash-status').textContent = `${isAuto ? 'Авто-вывод' : 'Вы забрали'} ⭐ ${win} на ${crashState.multiplier.toFixed(2)}x`;
-            tg.showAlert(`✅ Вы забрали ⭐ ${win} на множителе ${crashState.multiplier.toFixed(2)}x!`);
+            spawnConfetti(100);
+            haptic.notification('success');
+            showToast(`Вы забрали ⭐ ${win} на множителе ${crashState.multiplier.toFixed(2)}x!`, 'success');
             updateCrashUI();
         }
 
@@ -2291,9 +2115,7 @@
 
         function renderCrashHistory() {
             const cls = (m) => m < 2 ? 'low' : (m < 5 ? 'mid' : 'high');
-            const html = crashState.history.map(m =>
-                `<div class="crash-history-item ${cls(m)}">${m.toFixed(2)}x</div>`
-            ).join('');
+            const html = crashState.history.map(m => `<div class="crash-history-item ${cls(m)}">${m.toFixed(2)}x</div>`).join('');
             const short = document.getElementById('crash-history');
             const full = document.getElementById('crash-history-full');
             if (short) short.innerHTML = html || '<div class="crash-history-item">—</div>';
@@ -2304,13 +2126,11 @@
             const path = document.getElementById('crash-path');
             const area = document.getElementById('crash-area');
             if (!path || !area) return;
-
             const { w, h, pad } = CRASH_GRAPH;
             const maxMult = Math.max(2, Math.ceil(mult * 1.2));
             const steps = 40;
             let d = '';
             let areaD = `M ${pad} ${h - pad} `;
-
             for (let i = 0; i <= steps; i++) {
                 const t = i / steps;
                 const m = Math.exp(Math.log(maxMult) * t);
@@ -2321,7 +2141,6 @@
                 d += `${cmd} ${x.toFixed(1)} ${y.toFixed(1)} `;
                 areaD += `L ${x.toFixed(1)} ${y.toFixed(1)} `;
             }
-
             if (d) {
                 path.setAttribute('d', d);
                 areaD += `L ${w - pad} ${h - pad} Z`;
@@ -2334,6 +2153,7 @@
 
         window.addEventListener('load', () => {
             crashInit();
+            applyTelegramAvatar();
         });
     </script>
 </body>
